@@ -54,6 +54,18 @@ public class InvoicesControllerTests
     // ─── GetOpenInvoices ─────────────────────────────────────────────────────
 
     [Fact]
+    public async Task ExportToXlsx_ReturnsFile()
+    {
+        var invoices = SampleInvoiceList(1);
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<InvoiceDto>>("open_invoices"))
+                     .ReturnsAsync(invoices);
+
+        var result = await _sut.ExportToXlsx(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
     public async Task GetOpenInvoices_CacheHit_ReturnsCachedData()
     {
         // Arrange

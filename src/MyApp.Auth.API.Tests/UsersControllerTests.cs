@@ -28,6 +28,17 @@ public class UsersControllerTests
     }
 
     [Fact]
+    public async Task ExportToXlsx_ReturnsFile()
+    {
+        var users = new List<UserDto> { new(Guid.NewGuid()) { Email = "a@test.com", Username = "usera" } };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<UserDto>>("all_users")).ReturnsAsync(users);
+
+        var result = await _sut.ExportToXlsx(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
     public async Task GetAll_CacheHit_ReturnsCachedUsers()
     {
         var cached = new List<UserDto> { new(Guid.NewGuid()) { Email = "a@test.com", Username = "usera" } };

@@ -196,6 +196,53 @@ public class EntityChangeServiceTests
     }
 
     [Fact]
+    public async Task GetByEntityAsync_CacheHit_SkipsRepository()
+    {
+        var entityId = Guid.NewGuid();
+        var cached = new List<EntityChangeDto>
+        {
+            new(Guid.NewGuid(), "Product", entityId, "Updated", null, null,
+                DateTime.UtcNow, "user", null, null, [])
+        };
+        _cache.Setup(c => c.GetStateAsync<List<EntityChangeDto>>($"audit:entity:Product:{entityId}"))
+            .ReturnsAsync(cached);
+
+        var result = await _sut.GetByEntityAsync("Product", entityId);
+
+        result.Should().BeSameAs(cached);
+        _repository.Verify(r => r.GetByEntityAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByEntityAsync_UpdatedWithSnapshots_DerivesPropertyChanges()
+    {
+        var entityId = Guid.NewGuid();
+        var change = new EntityChange(Guid.NewGuid())
+        {
+            EntityName = "Product",
+            EntityId = entityId,
+            ChangeType = ChangeTypeEnum.Updated,
+            OriginalValue = """{"Name":"Alpha"}""",
+            NewValue = """{"Name":"Beta"}""",
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "user"
+        };
+
+        _cache.Setup(c => c.GetStateAsync<List<EntityChangeDto>>(It.IsAny<string>()))
+            .ReturnsAsync((List<EntityChangeDto>?)null);
+        _repository.Setup(r => r.GetByEntityAsync("Product", entityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EntityChange> { change });
+        _cache.Setup(c => c.SaveStateAsync(It.IsAny<string>(), It.IsAny<List<EntityChangeDto>>(), It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByEntityAsync("Product", entityId);
+
+        result.Should().ContainSingle();
+        result[0].PropertyChanges.Should().ContainSingle(p =>
+            p.PropertyName == "Name" && p.OriginalValue == "Alpha" && p.NewValue == "Beta");
+    }
+
+    [Fact]
     public async Task RecordAsync_DoesNotPublishAuditTopic()
     {
         var dto = new CreateEntityChangeDto

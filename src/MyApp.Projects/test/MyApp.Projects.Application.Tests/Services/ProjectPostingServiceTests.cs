@@ -640,4 +640,53 @@ public class ProjectPostingServiceTests
         _postedEntries.Should().BeEmpty();
         line.QuantityInvoiced.Should().Be(0m);
     }
+
+    [Fact]
+    public async Task RequestInvoiceAsync_DuplicatePlanningLineIds_SumsQuantities()
+    {
+        var line = BillableLine(10m, 50m);
+        _lines.Setup(r => r.GetByProjectAsync(_project.Id, null, It.IsAny<CancellationToken>()))
+              .ReturnsAsync(new List<ProjectPlanningLine> { line });
+        _invoiceRequests.Setup(r => r.AddAsync(It.IsAny<ProjectInvoiceRequest>()))
+                        .Returns<ProjectInvoiceRequest>(r => Task.FromResult(r));
+
+        await _sut.RequestInvoiceAsync(_project.Id, new CreateInvoiceRequestDto
+        {
+            TaxRate = 21m,
+            Lines =
+            [
+                new InvoiceRequestLineInputDto { PlanningLineId = line.Id, Quantity = 2m },
+                new InvoiceRequestLineInputDto { PlanningLineId = line.Id, Quantity = 3m }
+            ]
+        });
+
+        line.QuantityTransferredToInvoice.Should().Be(5m);
+    }
+
+    [Fact]
+    public async Task PostUsageAsync_ResourceWithoutResourceId_Throws()
+    {
+        var act = () => _sut.PostUsageAsync(_project.Id, new PostUsageDto
+        {
+            ProjectTaskId = _task.Id,
+            Kind = ProjectLineKind.Resource,
+            Quantity = 1m
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>()
+            .WithMessage("*ResourceId is required*");
+    }
+
+    [Fact]
+    public async Task HandleInvoiceCreatedAsync_UnknownRequest_ReturnsNull()
+    {
+        var missingRequestId = Guid.NewGuid();
+        _invoiceRequests.Setup(r => r.GetWithLinesAsync(missingRequestId, It.IsAny<CancellationToken>()))
+                        .ReturnsAsync((ProjectInvoiceRequest?)null);
+
+        var result = await _sut.HandleInvoiceCreatedAsync(new InvoiceCreatedEvent(
+            Guid.NewGuid(), _project.CustomerId, null, "USD", 100m, DocumentSources.Project, missingRequestId));
+
+        result.Should().BeNull();
+    }
 }

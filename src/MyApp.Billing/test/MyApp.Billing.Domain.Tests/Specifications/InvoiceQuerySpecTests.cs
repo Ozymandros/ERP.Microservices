@@ -165,4 +165,43 @@ public class InvoiceQuerySpecTests
 
         result.Should().ContainSingle(i => i.InvoiceNumber == "INV-OTHER");
     }
+
+    [Fact]
+    public void ApplyFilters_DueDateTo_FiltersIssued()
+    {
+        var spec = new InvoiceQuerySpec(new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { "DueDateTo", "2026-02-28" } }
+        });
+
+        var result = spec.ApplyFilters(SampleInvoices()).ToList();
+
+        result.Should().ContainSingle(i => i.InvoiceNumber == "INV-OTHER");
+    }
+
+    [Fact]
+    public void ApplyFilters_OutstandingAmountMin_FiltersIssued()
+    {
+        var spec = new InvoiceQuerySpec(new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { "OutstandingAmountMin", "5" } }
+        });
+
+        var result = spec.ApplyFilters(SampleInvoices()).ToList();
+
+        result.Should().ContainSingle(i => i.InvoiceNumber == "INV-OTHER");
+    }
+
+    [Fact]
+    public void ApplyFilters_TotalGrossMax_ExcludesLargeDraft()
+    {
+        var spec = new InvoiceQuerySpec(new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { "TotalGrossMax", "15" } }
+        });
+
+        var result = spec.ApplyFilters(SampleInvoices()).ToList();
+
+        result.Should().OnlyContain(i => i.TotalGross <= 15m);
+    }
 }

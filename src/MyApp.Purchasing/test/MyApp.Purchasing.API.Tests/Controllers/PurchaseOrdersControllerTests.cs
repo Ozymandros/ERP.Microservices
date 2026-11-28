@@ -34,6 +34,18 @@ public class PurchaseOrdersControllerTests
         };
     }
 
+    [Fact]
+    public async Task ExportToXlsx_ReturnsFile()
+    {
+        var orders = new List<PurchaseOrderDto> { SampleOrder() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<PurchaseOrderDto>>("all_purchase_orders"))
+            .ReturnsAsync(orders);
+
+        var result = await _sut.ExportToXlsx();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
     private static PurchaseOrderDto SampleOrder(Guid? id = null, string orderNumber = "PO-001") =>
         new()
         {

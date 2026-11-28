@@ -35,6 +35,18 @@ public class OrdersControllerTests
         };
     }
 
+    [Fact]
+    public async Task ExportToXlsx_ReturnsFile()
+    {
+        var orders = new List<OrderDto> { SampleOrder() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<OrderDto>>("all_orders"))
+            .ReturnsAsync(orders);
+
+        var result = await _sut.ExportToXlsx();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
     private static OrderDto SampleOrder(Guid? id = null, string orderNumber = "ORD-001") =>
         new(id ?? Guid.NewGuid())
         {
