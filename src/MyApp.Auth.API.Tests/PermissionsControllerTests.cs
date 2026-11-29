@@ -60,6 +60,18 @@ public class PermissionsControllerTests
     }
 
     [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var permissions = new List<PermissionDto> { new(Guid.NewGuid()) { Module = "Sales", Action = "Read" } };
+        _cacheServiceMock.Setup(x => x.GetStateAsync<IEnumerable<PermissionDto>>("all_permissions"))
+            .ReturnsAsync(permissions);
+
+        var result = await _controller.ExportToPdf();
+
+        Assert.IsType<FileContentResult>(result);
+    }
+
+    [Fact]
     public async Task GetAll_WithoutQueryParams_ShouldReturnAllFromCache()
     {
         // Arrange

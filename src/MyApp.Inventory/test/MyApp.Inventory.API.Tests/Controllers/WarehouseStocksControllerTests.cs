@@ -53,4 +53,15 @@ public class WarehouseStocksControllerTests
 
         result.Should().BeOfType<FileContentResult>();
     }
+
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync())
+            .ReturnsAsync(new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 1 } });
+
+        var result = await _sut.ExportToPdf();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
 }

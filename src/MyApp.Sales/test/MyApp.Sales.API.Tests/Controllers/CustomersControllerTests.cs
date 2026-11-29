@@ -57,6 +57,18 @@ public class CustomersControllerTests
     }
 
     [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var customers = new List<CustomerDto> { SampleCustomer() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<CustomerDto>>("all_customers"))
+            .ReturnsAsync(customers);
+
+        var result = await _sut.ExportToPdf(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
     public async Task GetAll_NoQuery_CacheHit_ReturnsCached()
     {
         var cached = new List<CustomerDto> { SampleCustomer() };

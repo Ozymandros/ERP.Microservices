@@ -33,6 +33,15 @@ public class ResourcesControllerTests
     }
 
     [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        _service.Setup(s => s.ListAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ResourceDto(Guid.NewGuid()) { ResourceNo = "R1", Name = "Consultant" }]);
+        var result = await _sut.ExportToPdf();
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
     public async Task GetAll_CacheMiss_CallsService()
     {
         _cache.Setup(c => c.GetStateAsync<List<ResourceDto>>("all_project_resources")).ReturnsAsync((List<ResourceDto>?)null);

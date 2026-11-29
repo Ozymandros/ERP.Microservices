@@ -92,7 +92,7 @@ namespace MyApp.Shared.Infrastructure.Export
                 table.ColumnsDefinition(columns =>
                 {
                     foreach (var prop in properties)
-                        DefineColumnWidth(columns, prop);
+                        DefineColumnWidth(columns, prop, properties.Length);
                 });
 
                 // Header row
@@ -139,8 +139,15 @@ namespace MyApp.Shared.Infrastructure.Export
             });
         }
 
-        private static void DefineColumnWidth(TableColumnsDefinitionDescriptor columns, PropertyInfo prop)
+        private static void DefineColumnWidth(TableColumnsDefinitionDescriptor columns, PropertyInfo prop, int propertyCount)
         {
+            // Landscape A4 usable width is limited; wide DTOs share space equally.
+            if (propertyCount > 12)
+            {
+                columns.RelativeColumn();
+                return;
+            }
+
             if (prop.Name == "Id")
             {
                 columns.ConstantColumn(60);

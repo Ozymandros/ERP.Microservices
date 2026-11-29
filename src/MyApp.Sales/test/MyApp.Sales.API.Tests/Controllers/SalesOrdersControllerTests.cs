@@ -45,6 +45,18 @@ public class SalesOrdersControllerTests
         result.Should().BeOfType<FileContentResult>();
     }
 
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var orders = new List<SalesOrderDto> { SampleOrder() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<SalesOrderDto>>("all_sales_orders"))
+            .ReturnsAsync(orders);
+
+        var result = await _sut.ExportToPdf(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
     private static SalesOrderDto SampleOrder(Guid? id = null, string orderNumber = "SO-001") =>
         new(id ?? Guid.NewGuid())
         {

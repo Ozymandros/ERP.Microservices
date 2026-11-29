@@ -90,6 +90,39 @@ public class OrderQuerySpecTests
         result.All(o => o.SourceId == sourceId).Should().BeTrue();
     }
 
+    [Fact]
+    public void ApplyFilters_WithTargetIdFilter_ReturnsFilteredOrders()
+    {
+        var data = CreateTestData();
+        var targetId = data.First().TargetId;
+        var querySpec = new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { "TargetId", targetId!.Value.ToString() } }
+        };
+        var spec = new OrderQuerySpec(querySpec);
+
+        var result = spec.ApplyFilters(data).ToList();
+
+        result.Should().HaveCount(4);
+        result.All(o => o.TargetId == targetId).Should().BeTrue();
+    }
+
+    [Fact]
+    public void ApplyFilters_WithExternalOrderIdFilter_ReturnsFilteredOrders()
+    {
+        var data = CreateTestData();
+        var externalOrderId = data.First(o => o.ExternalOrderId.HasValue).ExternalOrderId;
+        var querySpec = new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { "ExternalOrderId", externalOrderId!.Value.ToString() } }
+        };
+        var spec = new OrderQuerySpec(querySpec);
+
+        var result = spec.ApplyFilters(data).ToList();
+
+        result.Should().ContainSingle(o => o.ExternalOrderId == externalOrderId);
+    }
+
     /// <summary>Verifies that a search term filters orders by order number.</summary>
     [Fact]
     public void ApplyFilters_WithSearchTerm_ReturnsMatchingOrders()

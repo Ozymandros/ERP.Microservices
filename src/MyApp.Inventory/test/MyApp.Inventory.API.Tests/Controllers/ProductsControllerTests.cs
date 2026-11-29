@@ -72,4 +72,15 @@ public class ProductsControllerTests
 
         result.Should().BeOfType<FileContentResult>();
     }
+
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var products = new List<ProductDto> { new(Guid.NewGuid()) { SKU = "A", Name = "A" } };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<ProductDto>>("all_products")).ReturnsAsync(products);
+
+        var result = await _sut.ExportToPdf();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
 }

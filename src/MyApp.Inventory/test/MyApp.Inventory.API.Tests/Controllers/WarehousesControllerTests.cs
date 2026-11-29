@@ -71,4 +71,15 @@ public class WarehousesControllerTests
 
         result.Should().BeOfType<FileContentResult>();
     }
+
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var list = new List<WarehouseDto> { new(Guid.NewGuid()) { Name = "W" } };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<WarehouseDto>>("all_warehouses")).ReturnsAsync(list);
+
+        var result = await _sut.ExportToPdf();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
 }

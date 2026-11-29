@@ -70,4 +70,15 @@ public class InventoryTransactionsControllerTests
 
         result.Should().BeOfType<FileContentResult>();
     }
+
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        _transactionService.Setup(s => s.GetAllTransactionsAsync())
+            .ReturnsAsync(new List<InventoryTransactionDto> { SampleTxn() });
+
+        var result = await _sut.ExportToPdf();
+
+        result.Should().BeOfType<FileContentResult>();
+    }
 }

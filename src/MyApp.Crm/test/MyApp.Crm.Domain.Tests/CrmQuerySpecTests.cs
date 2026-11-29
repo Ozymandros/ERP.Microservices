@@ -132,4 +132,24 @@ public class CrmQuerySpecTests
 
         result.Should().ContainSingle(o => o.Name == "Upgrade");
     }
+
+    [Fact]
+    public void OpportunityQuerySpec_OwnerAndSearch_Filter()
+    {
+        var opportunities = new List<Opportunity>
+        {
+            new(Guid.NewGuid(), Guid.NewGuid(), "Cloud Migration", "alice"),
+            new(Guid.NewGuid(), Guid.NewGuid(), "Hardware Refresh", "bob")
+        }.AsQueryable();
+
+        var spec = new OpportunityQuerySpec(new QuerySpec
+        {
+            Filters = new Dictionary<string, string> { { nameof(Opportunity.OwnerUsername), "alice" } },
+            SearchTerm = "Cloud"
+        });
+
+        var result = spec.ApplyFilters(opportunities).ToList();
+
+        result.Should().ContainSingle(o => o.Name == "Cloud Migration");
+    }
 }
