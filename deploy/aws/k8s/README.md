@@ -83,8 +83,10 @@ If the GitHub OIDC provider already exists in your account, bootstrap detects it
 
 1. Apply tofu with `environments/dev/terraform.tfvars.example` defaults (Spot, single node, NAT off).
 2. `kubectl apply -k deploy/aws/k8s/overlays/dev`
-3. Create secrets manually (`redis-secrets`, `app-secrets`, `sql-secrets`) — see `deploy/k8s/contracts/`.
+3. Create secrets manually (`redis-secrets`, `app-secrets`, `sql-secrets`, `aspire-secrets`, `grafana-secrets`) — see `deploy/k8s/contracts/`.
 4. Install only required Helm charts: ingress-nginx, cert-manager, Dapr (skip ESO for dev).
+
+Prometheus, Grafana, and the OpenTelemetry Collector ship with `deploy/k8s/base/platform` (included via this overlay). After apply, port-forward `grafana:3000` and `prometheus:9090` in `myapp-platform`, or see [docs/operations/MONITORING.md](../../../docs/operations/MONITORING.md). Free-Tier node sizes may need more RAM than SQL + apps alone.
 
 ## Validate
 

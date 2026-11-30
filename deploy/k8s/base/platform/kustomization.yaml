@@ -6,6 +6,11 @@ resources:
   - redis.yaml
   # Stays in myapp-platform (do not put under base/apps — that kustomization forces namespace: myapp-apps).
   - aspire-dashboard.yaml
+  - prometheus.yaml
+  - otel-collector.yaml
+  - grafana-datasources.yaml
+  - grafana-dashboards.yaml
+  - grafana.yaml
 
 configMapGenerator:
   - name: platform-bootstrap

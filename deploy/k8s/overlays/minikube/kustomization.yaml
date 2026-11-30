@@ -9,6 +9,9 @@ resources:
   - app-config.yaml
   - stage-dev-secrets.yaml
 
+patches:
+  - path: patch-monitoring-resources.yaml
+
 images:
   - name: ghcr.io/replace-org/replace-repo/myapp-auth-service
     newName: myapp-auth-service

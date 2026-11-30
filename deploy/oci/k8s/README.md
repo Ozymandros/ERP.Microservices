@@ -9,6 +9,8 @@ This directory contains additive Kubernetes assets for OCI OKE platform bootstra
 - SQL data-plane assets (StatefulSet, bootstrap job, backup template).
 - App overlays for all services, gateway ingress, and Aspire Dashboard OTLP wiring.
 
+**Shared monitoring:** Prefer `deploy/k8s/base/platform` (OTel Collector, Prometheus, Grafana) via the cloud-agnostic overlays. This OCI tree still contains a legacy Aspire dashboard copy; apps here may still point OTLP directly at Aspire until migrated to the shared base. See [docs/operations/MONITORING.md](../../../docs/operations/MONITORING.md).
+
 ## Out of scope
 
 - Production-grade secret management automation (ESO bindings are still to be wired).
