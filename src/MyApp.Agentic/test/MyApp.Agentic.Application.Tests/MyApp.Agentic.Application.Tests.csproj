@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="FluentAssertions" Version="8.11.0" />
     <PackageReference Include="Moq" Version="4.21.0" />
     <ProjectReference Include="..\..\MyApp.Agentic.Application\MyApp.Agentic.Application.csproj" />
     <ProjectReference Include="..\..\MyApp.Agentic.Application.Contracts\MyApp.Agentic.Application.Contracts.csproj" />

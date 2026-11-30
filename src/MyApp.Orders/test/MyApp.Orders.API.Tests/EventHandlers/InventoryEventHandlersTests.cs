@@ -79,6 +79,30 @@ public class InventoryEventHandlersTests
     }
 
     [Fact]
+    public async Task OnStockReleasedAsync_WhenReservationMissing_ReturnsOk()
+    {
+        var reservationId = Guid.NewGuid();
+        var @event = new StockReleasedEvent(reservationId, Guid.NewGuid(), Guid.NewGuid(), 1);
+        _reservedStockRepository.Setup(r => r.GetByIdAsync(reservationId)).ReturnsAsync((ReservedStock?)null);
+
+        var result = await _sut.OnStockReleasedAsync(@event);
+
+        result.Should().BeOfType<OkResult>();
+    }
+
+    [Fact]
+    public async Task OnStockReservedAsync_WhenRepositoryThrows_Rethrows()
+    {
+        var orderId = Guid.NewGuid();
+        var @event = new StockReservedEvent(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), orderId, 1);
+        _reservedStockRepository.Setup(r => r.GetByOrderIdAsync(orderId)).ThrowsAsync(new Exception("db"));
+
+        var act = () => _sut.OnStockReservedAsync(@event);
+
+        await act.Should().ThrowAsync<Exception>().WithMessage("db");
+    }
+
+    [Fact]
     public void OnLowStockAlertAsync_ReturnsOk()
     {
         var @event = new LowStockAlertEvent(Guid.NewGuid(), Guid.NewGuid(), 1, 20);
