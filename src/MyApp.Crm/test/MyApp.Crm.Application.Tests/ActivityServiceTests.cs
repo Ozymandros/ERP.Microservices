@@ -98,4 +98,60 @@ public class ActivityServiceTests
             _sut.CreateAsync(new CreateActivityDto(
                 "X", "NotAType", DateTimeOffset.UtcNow, "agent", null, null, null)));
     }
+
+    [Fact]
+    public async Task GetByIdAsync_Missing_ReturnsNull()
+    {
+        var id = Guid.NewGuid();
+        _repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Activity?)null);
+
+        var result = await _sut.GetByIdAsync(id);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task ListAsync_ReturnsMappedDtos()
+    {
+        var activity = new Activity(Guid.NewGuid(), "Call", ActivityType.Call, DateTimeOffset.UtcNow.AddDays(1), "agent", customerId: Guid.NewGuid());
+        var dto = new ActivityDto(
+            activity.Id, activity.Subject, "Call", "Open", activity.DueAt, null, "agent",
+            null, null, activity.CustomerId, activity.CreatedAt, activity.UpdatedAt);
+        _repo.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new List<Activity> { activity });
+        _mapper.Setup(m => m.Map<IEnumerable<ActivityDto>>(It.IsAny<IEnumerable<Activity>>()))
+            .Returns(new List<ActivityDto> { dto });
+
+        var result = (await _sut.ListAsync()).ToList();
+
+        Assert.Single(result);
+        Assert.Equal(activity.Id, result[0].Id);
+    }
+
+    [Fact]
+    public async Task QueryAsync_ReturnsPaginatedResult()
+    {
+        var activity = new Activity(Guid.NewGuid(), "Email", ActivityType.Email, DateTimeOffset.UtcNow, "agent", leadId: Guid.NewGuid());
+        var dto = new ActivityDto(
+            activity.Id, activity.Subject, "Email", "Open", activity.DueAt, null, "agent",
+            activity.LeadId, null, null, activity.CreatedAt, activity.UpdatedAt);
+        var page = new MyApp.Shared.Domain.Pagination.PaginatedResult<Activity>([activity], 1, 10, 1);
+        _repo.Setup(r => r.QueryAsync(It.IsAny<MyApp.Shared.Domain.Specifications.ISpecification<Activity>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        _mapper.Setup(m => m.Map<ActivityDto>(activity)).Returns(dto);
+
+        var result = await _sut.QueryAsync(new ActivityQuerySpec(new MyApp.Shared.Domain.Pagination.QuerySpec()));
+
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.TotalCount);
+    }
+
+    [Fact]
+    public async Task CompleteAsync_NotFound_Throws()
+    {
+        var id = Guid.NewGuid();
+        _repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Activity?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _sut.CompleteAsync(id, new CompleteActivityDto("done")));
+    }
 }

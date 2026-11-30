@@ -62,6 +62,36 @@ public class CustomerQuerySpecTests
         result.Should().HaveCount(2);
     }
 
+    /// <summary>Verifies that ApplyFilters returns customers whose phone number contains the filter value.</summary>
+    [Fact]
+    public void ApplyFilters_WithPhoneNumberFilter_ReturnsFilteredCustomers()
+    {
+        var querySpec = new QuerySpec();
+        querySpec.Filters = new Dictionary<string, string> { { "PhoneNumber", "222" } };
+        var spec = new CustomerQuerySpec(querySpec);
+        var data = CreateTestData();
+
+        var result = spec.ApplyFilters(data).ToList();
+
+        result.Should().HaveCount(1);
+        result.First().PhoneNumber.Should().Contain("222");
+    }
+
+    /// <summary>Verifies that ApplyFilters returns customers whose address contains the filter value.</summary>
+    [Fact]
+    public void ApplyFilters_WithAddressFilter_ReturnsFilteredCustomers()
+    {
+        var querySpec = new QuerySpec();
+        querySpec.Filters = new Dictionary<string, string> { { "Address", "Pine" } };
+        var spec = new CustomerQuerySpec(querySpec);
+        var data = CreateTestData();
+
+        var result = spec.ApplyFilters(data).ToList();
+
+        result.Should().HaveCount(1);
+        result.First().Address.Should().Contain("Pine");
+    }
+
     /// <summary>Verifies that Apply sorts customers in ascending order by name when SortBy is set to "Name".</summary>
     [Fact]
     public void Apply_WithSortByName_SortsCorrectly()

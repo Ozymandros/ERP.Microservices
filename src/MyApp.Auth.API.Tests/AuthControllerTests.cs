@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -6,6 +7,7 @@ using MyApp.Auth.API.Controllers;
 using MyApp.Auth.Application.Contracts.DTOs;
 using MyApp.Auth.Application.Contracts.Services;
 using MyApp.Shared.Domain.Security;
+using System.Security.Claims;
 using Xunit;
 
 namespace MyApp.Auth.API.Tests;
@@ -76,5 +78,67 @@ public class AuthControllerTests
         var result = await _sut.RefreshToken(dto);
 
         result.Result.Should().BeOfType<UnauthorizedObjectResult>();
+    }
+
+    [Fact]
+    public async Task Register_Success_ReturnsCreated()
+    {
+        var dto = new RegisterDto("new@test.com", "newuser", "Password1!", "Password1!", "First", "Last");
+        var tokens = new TokenResponseDto("access", "refresh", 3600);
+        _authService.Setup(s => s.RegisterAsync(dto)).ReturnsAsync(tokens);
+
+        var result = await _sut.Register(dto);
+
+        result.Result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().Be(tokens);
+    }
+
+    [Fact]
+    public async Task Register_Conflict_ReturnsConflict()
+    {
+        var dto = new RegisterDto("exists@test.com", "exists", "Password1!", "Password1!");
+        _authService.Setup(s => s.RegisterAsync(dto)).ReturnsAsync((TokenResponseDto?)null);
+
+        var result = await _sut.Register(dto);
+
+        result.Result.Should().BeOfType<ConflictObjectResult>();
+    }
+
+    [Fact]
+    public void HandleRefreshOptions_ReturnsNoContent()
+    {
+        var result = _sut.HandleRefreshOptions();
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task Logout_WithValidUser_ReturnsNoContent()
+    {
+        var userId = Guid.NewGuid();
+        var identity = new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, "test");
+        _sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) }
+        };
+        _authService.Setup(s => s.LogoutAsync(userId)).Returns(Task.CompletedTask);
+
+        var result = await _sut.Logout();
+
+        result.Should().BeOfType<NoContentResult>();
+        _authService.Verify(s => s.LogoutAsync(userId), Times.Once);
+    }
+
+    [Fact]
+    public async Task Logout_WithoutUserClaim_ReturnsUnauthorized()
+    {
+        _sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity()) }
+        };
+
+        var result = await _sut.Logout();
+
+        result.Should().BeOfType<UnauthorizedResult>();
+        _authService.Verify(s => s.LogoutAsync(It.IsAny<Guid>()), Times.Never);
     }
 }

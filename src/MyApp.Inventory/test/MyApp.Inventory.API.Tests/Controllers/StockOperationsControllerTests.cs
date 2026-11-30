@@ -66,4 +66,45 @@ public class StockOperationsControllerTests
 
         result.Should().BeOfType<NoContentResult>();
     }
+
+    [Fact]
+    public async Task ReserveStock_Success_ReturnsCreated()
+    {
+        var dto = new ReserveStockDto { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), Quantity = 2, OrderId = Guid.NewGuid() };
+        var reservation = new ReservationDto(Guid.NewGuid())
+        {
+            ProductId = dto.ProductId,
+            WarehouseId = dto.WarehouseId,
+            OrderId = dto.OrderId,
+            Quantity = dto.Quantity,
+            Status = "Active"
+        };
+        _stockService.Setup(s => s.ReserveStockAsync(dto)).ReturnsAsync(reservation);
+
+        var result = await _sut.ReserveStock(dto);
+
+        result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().Be(reservation);
+    }
+
+    [Fact]
+    public async Task ReserveStock_InvalidOperation_ReturnsBadRequest()
+    {
+        var dto = new ReserveStockDto { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), Quantity = 1, OrderId = Guid.NewGuid() };
+        _stockService.Setup(s => s.ReserveStockAsync(dto)).ThrowsAsync(new InvalidOperationException("no stock row"));
+
+        var result = await _sut.ReserveStock(dto);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task ReleaseReservation_Success_ReturnsNoContent()
+    {
+        var reservationId = Guid.NewGuid();
+        _stockService.Setup(s => s.ReleaseReservationAsync(reservationId)).Returns(Task.CompletedTask);
+
+        var result = await _sut.ReleaseReservation(reservationId);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }

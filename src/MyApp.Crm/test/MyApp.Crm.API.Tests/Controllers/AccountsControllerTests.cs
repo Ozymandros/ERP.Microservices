@@ -61,6 +61,17 @@ public class AccountsControllerTests
     }
 
     [Fact]
+    public async Task GetByTaxId_Found_ReturnsOk()
+    {
+        var account = Sample();
+        _service.Setup(s => s.GetByTaxIdAsync("TAX", It.IsAny<CancellationToken>())).ReturnsAsync(account);
+
+        var result = await _sut.GetByTaxId("TAX", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(account);
+    }
+
+    [Fact]
     public async Task GetByCustomerId_Found()
     {
         var customerId = Guid.NewGuid();
@@ -69,6 +80,17 @@ public class AccountsControllerTests
         var result = await _sut.GetByCustomerId(customerId, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetByCustomerId_NotFound_Returns404()
+    {
+        var customerId = Guid.NewGuid();
+        _service.Setup(s => s.GetByCustomerIdAsync(customerId, It.IsAny<CancellationToken>())).ReturnsAsync((AccountDto?)null);
+
+        var result = await _sut.GetByCustomerId(customerId, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
     }
 
     [Fact]
@@ -82,5 +104,40 @@ public class AccountsControllerTests
         var result = await _sut.UpdateOwner(id, dto, CancellationToken.None);
 
         result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task UpdateOwner_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateAccountOwnerDto("newowner");
+        var updated = Sample();
+        _service.Setup(s => s.UpdateOwnerAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.UpdateOwner(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task UpdateOwner_InvalidModel_Returns400()
+    {
+        _sut.ModelState.AddModelError("OwnerUsername", "Required");
+
+        var result = await _sut.UpdateOwner(Guid.NewGuid(), new UpdateAccountOwnerDto(""), CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetAll_InvalidQuery_ReturnsBadRequest()
+    {
+        _sut.Request.Query = new QueryCollection(new Dictionary<string, StringValues> { { "page", "1" } });
+        _service.Setup(s => s.QueryAsync(It.IsAny<QuerySpec>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("bad query"));
+
+        var result = await _sut.GetAll(new QuerySpec(), CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
     }
 }

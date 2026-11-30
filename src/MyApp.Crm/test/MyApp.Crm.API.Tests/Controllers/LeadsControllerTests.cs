@@ -63,6 +63,30 @@ public class LeadsControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var lead = Sample();
+        _service.Setup(s => s.GetByIdAsync(lead.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lead);
+
+        var result = await _sut.GetById(lead.Id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(lead);
+    }
+
+    [Fact]
+    public async Task Update_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateLeadDto("Title", null, null, null, null);
+        var updated = Sample();
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
     public async Task Create_Returns201()
     {
         var dto = new CreateLeadDto("Title", "owner", null, null, null, null);
@@ -85,5 +109,41 @@ public class LeadsControllerTests
         var result = await _sut.Update(id, dto, CancellationToken.None);
 
         result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Qualify_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        var dto = new QualifyLeadDto(Guid.NewGuid());
+        _service.Setup(s => s.QualifyAsync(id, dto, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Qualify(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task Qualify_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new QualifyLeadDto(Guid.NewGuid());
+        _service.Setup(s => s.QualifyAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.Qualify(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
     }
 }

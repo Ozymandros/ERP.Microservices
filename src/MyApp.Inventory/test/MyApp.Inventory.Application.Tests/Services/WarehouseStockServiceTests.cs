@@ -532,6 +532,74 @@ public class WarehouseStockServiceTests : BaseServiceTest
             Times.Once);
     }
 
+    /// <summary>Verifies ReleaseReservationAsync throws when the reservation id does not exist.</summary>
+    [Fact]
+    public async Task ReleaseReservationAsync_WhenReservationNotFound_ThrowsKeyNotFound()
+    {
+        var reservationId = Guid.NewGuid();
+        _mockReservationRepository.Setup(r => r.GetByIdAsync(reservationId)).ReturnsAsync((InventoryReservation?)null);
+
+        var act = async () => await _service.ReleaseReservationAsync(reservationId);
+
+        await act.Should().ThrowAsync<KeyNotFoundException>();
+        _mockReservationRepository.Verify(r => r.UpdateAsync(It.IsAny<InventoryReservation>()), Times.Never);
+    }
+
+    /// <summary>Verifies ReleaseReservationAsync skips stock changes when reservation is already released.</summary>
+    [Fact]
+    public async Task ReleaseReservationAsync_WhenAlreadyReleased_SkipsWithoutUpdatingStock()
+    {
+        var reservationId = Guid.NewGuid();
+        var reservation = new InventoryReservation(reservationId)
+        {
+            ProductId = Guid.NewGuid(),
+            WarehouseId = Guid.NewGuid(),
+            Quantity = 10,
+            Status = InventoryReservationStatus.Released
+        };
+        _mockReservationRepository.Setup(r => r.GetByIdAsync(reservationId)).ReturnsAsync(reservation);
+
+        await _service.ReleaseReservationAsync(reservationId);
+
+        _mockWarehouseStockRepository.Verify(
+            r => r.GetByProductAndWarehouseAsync(It.IsAny<Guid>(), It.IsAny<Guid>()),
+            Times.Never);
+        _mockReservationRepository.Verify(r => r.UpdateAsync(It.IsAny<InventoryReservation>()), Times.Never);
+        VerifyLoggerCalledAtLeast(_mockLogger, LogLevel.Warning, 1);
+    }
+
+    /// <summary>Verifies ReleaseReservationAsync still marks released when warehouse stock is missing.</summary>
+    [Fact]
+    public async Task ReleaseReservationAsync_WhenWarehouseStockMissing_StillReleasesReservation()
+    {
+        var reservationId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var reservation = new InventoryReservation(reservationId)
+        {
+            ProductId = productId,
+            WarehouseId = warehouseId,
+            Quantity = 5,
+            Status = InventoryReservationStatus.Reserved
+        };
+
+        _mockReservationRepository.Setup(r => r.GetByIdAsync(reservationId)).ReturnsAsync(reservation);
+        _mockReservationRepository.Setup(r => r.UpdateAsync(It.IsAny<InventoryReservation>())).ReturnsAsync(reservation);
+        _mockWarehouseStockRepository
+            .Setup(r => r.GetByProductAndWarehouseAsync(productId, warehouseId))
+            .ReturnsAsync((WarehouseStock?)null);
+        _mockEventPublisher
+            .Setup(e => e.PublishAsync(It.IsAny<string>(), It.IsAny<object>()))
+            .Returns(Task.CompletedTask);
+
+        await _service.ReleaseReservationAsync(reservationId);
+
+        reservation.Status.Should().Be(InventoryReservationStatus.Released);
+        _mockReservationRepository.Verify(r => r.UpdateAsync(reservation), Times.Once);
+        _mockWarehouseStockRepository.Verify(r => r.UpdateAsync(It.IsAny<WarehouseStock>()), Times.Never);
+        VerifyLoggerCalledAtLeast(_mockLogger, LogLevel.Warning, 1);
+    }
+
     #endregion
 
     #region TransferStockAsync Tests

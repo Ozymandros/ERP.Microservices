@@ -10,9 +10,12 @@ using MyApp.Auth.Application.Tests.Builders;
 using MyApp.Auth.Application.Tests.Common;
 using MyApp.Auth.Domain.Entities;
 using MyApp.Auth.Domain.Repositories;
+using MyApp.Auth.Domain.Specifications;
 using MyApp.Shared.Domain.DTOs;
 using MyApp.Shared.Domain.Messaging;
+using MyApp.Shared.Domain.Pagination;
 using MyApp.Shared.Domain.Repositories;
+using MyApp.Shared.Domain.Specifications;
 using Xunit;
 
 namespace MyApp.Auth.Application.Tests.Services;
@@ -792,4 +795,115 @@ public class RoleServiceTests : BaseServiceTest
         result.Should().BeFalse();
         _mockRoleRepository.Verify(r => r.HasPermissionAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    #region GetRoleByName / Paginated / Query / UsersInRole
+
+    /// <summary>
+    /// Verifies GetRoleByNameAsync maps a role found by RoleManager.
+    /// </summary>
+    [Fact]
+    public async Task GetRoleByNameAsync_WithExistingName_ShouldReturnMappedRole()
+    {
+        var role = new RoleBuilder().WithName("Manager").Build();
+        var roleDto = new RoleDtoBuilder().WithName("Manager").Build();
+        _mockRoleManager.Setup(m => m.FindByNameAsync("Manager")).ReturnsAsync(role);
+        MockMapper.Setup(m => m.Map<RoleDto>(role)).Returns(roleDto);
+
+        var result = await _roleService.GetRoleByNameAsync("Manager");
+
+        result.Should().BeEquivalentTo(roleDto);
+    }
+
+    /// <summary>
+    /// Verifies GetRoleByNameAsync returns null when the role does not exist.
+    /// </summary>
+    [Fact]
+    public async Task GetRoleByNameAsync_WithMissingName_ShouldReturnNull()
+    {
+        _mockRoleManager.Setup(m => m.FindByNameAsync("Missing")).ReturnsAsync((ApplicationRole?)null);
+
+        var result = await _roleService.GetRoleByNameAsync("Missing");
+
+        result.Should().BeNull();
+    }
+
+    /// <summary>
+    /// Verifies GetAllRolesPaginatedAsync maps repository pages to RoleDto.
+    /// </summary>
+    [Fact]
+    public async Task GetAllRolesPaginatedAsync_ShouldReturnMappedPage()
+    {
+        var roles = new List<ApplicationRole>
+        {
+            new RoleBuilder().WithName("Admin").Build(),
+            new RoleBuilder().WithName("User").Build()
+        };
+        var roleDtos = new List<RoleDto>
+        {
+            new RoleDtoBuilder().WithName("Admin").Build(),
+            new RoleDtoBuilder().WithName("User").Build()
+        };
+        var page = new PaginatedResult<ApplicationRole>(roles, 1, 10, 2);
+
+        _mockRoleRepository
+            .Setup(r => r.GetAllPaginatedAsync(1, 10, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        MockMapper.Setup(m => m.Map<IEnumerable<RoleDto>>(roles)).Returns(roleDtos);
+
+        var result = await _roleService.GetAllRolesPaginatedAsync(1, 10);
+
+        result.Items.Should().BeEquivalentTo(roleDtos);
+        result.TotalCount.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Verifies QueryRolesAsync projects repository results into RoleDto rows.
+    /// </summary>
+    [Fact]
+    public async Task QueryRolesAsync_ShouldReturnProjectedDtos()
+    {
+        var role = new RoleBuilder().WithName("Analyst").Build();
+        role.Description = "Reports";
+        var page = new PaginatedResult<ApplicationRole>(new[] { role }, 1, 5, 1);
+        var spec = new RoleQuerySpec(new QuerySpec());
+
+        _mockRoleRepository
+            .Setup(r => r.QueryAsync(spec, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _roleService.QueryRolesAsync(spec);
+
+        result.Items.Should().HaveCount(1);
+        result.Items.First().Name.Should().Be("Analyst");
+        result.TotalCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// Verifies GetUsersInRoleAsync maps users returned by the user repository.
+    /// </summary>
+    [Fact]
+    public async Task GetUsersInRoleAsync_ShouldReturnMappedUsers()
+    {
+        var users = new List<ApplicationUser>
+        {
+            new UserBuilder().WithEmail("a@example.com").Build(),
+            new UserBuilder().WithEmail("b@example.com").Build()
+        };
+        var userDtos = new List<UserDto>
+        {
+            new UserDtoBuilder().WithEmail("a@example.com").Build(),
+            new UserDtoBuilder().WithEmail("b@example.com").Build()
+        };
+
+        _mockUserRepository
+            .Setup(r => r.GetByRoleAsync("Admin", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(users);
+        MockMapper.Setup(m => m.Map<IEnumerable<UserDto>>(users)).Returns(userDtos);
+
+        var result = await _roleService.GetUsersInRoleAsync("Admin");
+
+        result.Should().BeEquivalentTo(userDtos);
+    }
+
+    #endregion
 }

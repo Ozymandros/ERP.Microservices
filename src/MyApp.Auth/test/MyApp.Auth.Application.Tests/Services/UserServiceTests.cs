@@ -10,10 +10,13 @@ using MyApp.Auth.Application.Tests.Builders;
 using MyApp.Auth.Application.Tests.Common;
 using MyApp.Auth.Domain.Entities;
 using MyApp.Auth.Domain.Repositories;
+using MyApp.Auth.Domain.Specifications;
 using MyApp.Shared.Domain.DTOs;
 using MyApp.Shared.Domain.Messaging;
+using MyApp.Shared.Domain.Pagination;
 using MyApp.Shared.Domain.Repositories;
 using MyApp.Shared.Domain.Security;
+using MyApp.Shared.Domain.Specifications;
 using System.Security.Claims;
 using Xunit;
 
@@ -137,6 +140,76 @@ public class UserServiceTests : BaseServiceTest
 
         // Act & Assert
         await Assert.ThrowsAsync<Exception>(async () => await _userService.GetUserByIdAsync(userId));
+    }
+
+    /// <summary>
+    /// Verifies admin users receive all permissions from the permission repository.
+    /// </summary>
+    [Fact]
+    public async Task GetUserByIdAsync_WhenUserIsAdmin_LoadsAllPermissions()
+    {
+        var userId = Guid.NewGuid();
+        var user = new UserBuilder().WithId(userId).Build();
+        var userDto = new UserDtoBuilder().WithId(userId).Build();
+        var adminRole = new RoleBuilder().WithName("Admin").Build();
+        var permissions = new List<Permission>
+        {
+            new(Guid.NewGuid()) { Module = "Users", Action = "Read" },
+            new(Guid.NewGuid()) { Module = "Users", Action = "Write" }
+        };
+
+        _mockUserManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        MockMapper.Setup(x => x.Map<UserDto>(user)).Returns(userDto);
+        _mockRoleRepository
+            .Setup(r => r.GetRolesByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { adminRole });
+        _mockPermissionRepository
+            .Setup(p => p.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(permissions);
+
+        var result = await _userService.GetUserByIdAsync(userId);
+
+        result.Should().NotBeNull();
+        result!.IsAdmin.Should().BeTrue();
+        result.Permissions.Should().HaveCount(2);
+        _mockPermissionRepository.Verify(p => p.GetAllAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _mockRoleRepository.Verify(
+            r => r.GetPermissionsForRoleAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// Verifies non-admin users hydrate permissions from roles and direct assignments.
+    /// </summary>
+    [Fact]
+    public async Task GetUserByIdAsync_WhenUserIsNotAdmin_LoadsRoleAndDirectPermissions()
+    {
+        var userId = Guid.NewGuid();
+        var roleId = Guid.NewGuid();
+        var user = new UserBuilder().WithId(userId).Build();
+        var userDto = new UserDtoBuilder().WithId(userId).Build();
+        var role = new RoleBuilder().WithId(roleId).WithName("User").Build();
+        var rolePermission = new Permission(Guid.NewGuid()) { Module = "Orders", Action = "Read" };
+        var directPermission = new Permission(Guid.NewGuid()) { Module = "Orders", Action = "Write" };
+
+        _mockUserManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        MockMapper.Setup(x => x.Map<UserDto>(user)).Returns(userDto);
+        _mockRoleRepository
+            .Setup(r => r.GetRolesByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { role });
+        _mockRoleRepository
+            .Setup(r => r.GetPermissionsForRoleAsync(roleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { rolePermission });
+        _mockPermissionRepository
+            .Setup(p => p.GetAllPermissionsByUserId(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { directPermission });
+
+        var result = await _userService.GetUserByIdAsync(userId);
+
+        result.Should().NotBeNull();
+        result!.IsAdmin.Should().BeFalse();
+        result.Permissions.Should().HaveCount(2);
+        _mockPermissionRepository.Verify(p => p.GetAllAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     #endregion
@@ -324,6 +397,145 @@ public class UserServiceTests : BaseServiceTest
         result.Should().BeFalse();
         _mockUserManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
         VerifyLoggerCalled(_mockLogger, LogLevel.Warning, Times.Once());
+    }
+
+    /// <summary>
+    /// Verifies update returns false when the new email belongs to another user.
+    /// </summary>
+    [Fact]
+    public async Task UpdateUserAsync_WhenEmailAlreadyInUse_ShouldReturnFalse()
+    {
+        var userId = Guid.NewGuid();
+        var otherUserId = Guid.NewGuid();
+        var existingUser = new UserBuilder().WithId(userId).WithEmail("current@example.com").Build();
+        var otherUser = new UserBuilder().WithId(otherUserId).WithEmail("taken@example.com").Build();
+        var updateDto = new UpdateUserDto(Email: "taken@example.com", FirstName: "First", LastName: "Last");
+
+        _mockUserManager.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(existingUser);
+        _mockUserManager.Setup(x => x.FindByEmailAsync("taken@example.com")).ReturnsAsync(otherUser);
+
+        var result = await _userService.UpdateUserAsync(userId, updateDto);
+
+        result.Should().BeFalse();
+        _mockUserManager.Verify(x => x.UpdateAsync(It.IsAny<ApplicationUser>()), Times.Never);
+        VerifyLoggerCalled(_mockLogger, LogLevel.Warning, Times.Once());
+    }
+
+    #endregion
+
+    #region CreateUserAsync
+
+    /// <summary>
+    /// Verifies CreateUserAsync maps and persists a new identity user.
+    /// </summary>
+    [Fact]
+    public async Task CreateUserAsync_WithValidDto_ShouldCreateAndReturnUser()
+    {
+        var userId = Guid.NewGuid();
+        var createDto = new CreateUserDto(userId)
+        {
+            Email = "new@example.com",
+            Username = "newuser01",
+            FirstName = "New",
+            LastName = "User",
+            Password = "Password1!"
+        };
+        var entity = new UserBuilder().WithId(userId).WithEmail(createDto.Email!).Build();
+        var userDto = new UserDtoBuilder().WithId(userId).WithEmail(createDto.Email!).Build();
+
+        MockMapper.Setup(x => x.Map<ApplicationUser>(createDto)).Returns(entity);
+        _mockUserManager.Setup(x => x.CreateAsync(entity, createDto.Password)).ReturnsAsync(IdentityResult.Success);
+        MockMapper.Setup(x => x.Map<UserDto>(entity)).Returns(userDto);
+
+        var result = await _userService.CreateUserAsync(createDto);
+
+        result.Should().BeEquivalentTo(userDto);
+        _mockUserManager.Verify(x => x.CreateAsync(entity, createDto.Password), Times.Once);
+    }
+
+    /// <summary>
+    /// Verifies CreateUserAsync returns null when Identity creation fails.
+    /// </summary>
+    [Fact]
+    public async Task CreateUserAsync_WhenIdentityFails_ShouldReturnNull()
+    {
+        var userId = Guid.NewGuid();
+        var createDto = new CreateUserDto(userId)
+        {
+            Email = "fail@example.com",
+            Username = "failuser1",
+            Password = "Password1!"
+        };
+        var entity = new UserBuilder().WithId(userId).Build();
+
+        MockMapper.Setup(x => x.Map<ApplicationUser>(createDto)).Returns(entity);
+        _mockUserManager
+            .Setup(x => x.CreateAsync(entity, createDto.Password))
+            .ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "Duplicate email" }));
+
+        var result = await _userService.CreateUserAsync(createDto);
+
+        result.Should().BeNull();
+        VerifyLoggerCalled(_mockLogger, LogLevel.Warning, Times.Once());
+    }
+
+    #endregion
+
+    #region GetAllUsersPaginatedAsync / QueryUsersAsync
+
+    /// <summary>
+    /// Verifies paginated users are mapped through the repository result.
+    /// </summary>
+    [Fact]
+    public async Task GetAllUsersPaginatedAsync_ShouldReturnMappedPage()
+    {
+        var users = new List<ApplicationUser>
+        {
+            new UserBuilder().Build(),
+            new UserBuilder().Build()
+        };
+        var dtos = new List<UserDto>
+        {
+            new UserDtoBuilder().Build(),
+            new UserDtoBuilder().Build()
+        };
+        var page = new PaginatedResult<ApplicationUser>(users, 1, 10, 2);
+
+        _mockUserRepository
+            .Setup(r => r.GetAllPaginatedAsync(1, 10, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        MockMapper.Setup(x => x.Map<IEnumerable<UserDto>>(users)).Returns(dtos);
+
+        var result = await _userService.GetAllUsersPaginatedAsync(1, 10);
+
+        result.Items.Should().BeEquivalentTo(dtos);
+        result.TotalCount.Should().Be(2);
+        result.PageNumber.Should().Be(1);
+    }
+
+    /// <summary>
+    /// Verifies QueryUsersAsync projects repository results into UserDto rows.
+    /// </summary>
+    [Fact]
+    public async Task QueryUsersAsync_ShouldReturnProjectedDtos()
+    {
+        var user = new UserBuilder().WithEmail("query@example.com").Build();
+        user.UserName = "queryuser";
+        user.FirstName = "Query";
+        user.LastName = "User";
+        var page = new PaginatedResult<ApplicationUser>(new[] { user }, 1, 10, 1);
+        var spec = new ApplicationUserQuerySpec(new QuerySpec());
+
+        _mockUserRepository
+            .Setup(r => r.QueryAsync(spec, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _userService.QueryUsersAsync(spec);
+
+        result.Items.Should().HaveCount(1);
+        result.Items.First().Email.Should().Be("query@example.com");
+        result.Items.First().Username.Should().Be("queryuser");
+        result.TotalCount.Should().Be(1);
     }
 
     #endregion

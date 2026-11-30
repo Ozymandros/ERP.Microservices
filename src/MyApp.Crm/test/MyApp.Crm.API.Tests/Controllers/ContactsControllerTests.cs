@@ -71,4 +71,79 @@ public class ContactsControllerTests
 
         result.Should().BeOfType<CreatedAtActionResult>();
     }
+
+    [Fact]
+    public async Task GetByAccount_ReturnsOk()
+    {
+        var accountId = Guid.NewGuid();
+        var list = new List<ContactDto> { Sample() };
+        _service.Setup(s => s.ListByAccountAsync(accountId, It.IsAny<CancellationToken>())).ReturnsAsync(list);
+
+        var result = await _sut.GetByAccount(accountId, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(list);
+    }
+
+    [Fact]
+    public async Task Update_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateContactDto("Jane Updated", "j@test.com", null, "CTO");
+        var updated = Sample();
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task Update_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateContactDto("Missing", null, null, null);
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task SetPrimary_ReturnsNoContent()
+    {
+        var accountId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
+        _service.Setup(s => s.SetPrimaryAsync(accountId, contactId, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.SetPrimary(accountId, contactId, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task SetPrimary_NotFound_Returns404()
+    {
+        var accountId = Guid.NewGuid();
+        var contactId = Guid.NewGuid();
+        _service.Setup(s => s.SetPrimaryAsync(accountId, contactId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.SetPrimary(accountId, contactId, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Deactivate_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeactivateAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Deactivate(id, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }

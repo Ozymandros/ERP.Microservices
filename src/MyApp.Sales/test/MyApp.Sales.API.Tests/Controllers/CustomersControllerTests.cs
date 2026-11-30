@@ -45,6 +45,30 @@ public class CustomersControllerTests
     // ─── GetAll ──────────────────────────────────────────────────────────────
 
     [Fact]
+    public async Task ExportToXlsx_ReturnsFile()
+    {
+        var customers = new List<CustomerDto> { SampleCustomer() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<CustomerDto>>("all_customers"))
+            .ReturnsAsync(customers);
+
+        var result = await _sut.ExportToXlsx(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
+    public async Task ExportToPdf_ReturnsFile()
+    {
+        var customers = new List<CustomerDto> { SampleCustomer() };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<CustomerDto>>("all_customers"))
+            .ReturnsAsync(customers);
+
+        var result = await _sut.ExportToPdf(CancellationToken.None);
+
+        result.Should().BeOfType<FileContentResult>();
+    }
+
+    [Fact]
     public async Task GetAll_NoQuery_CacheHit_ReturnsCached()
     {
         var cached = new List<CustomerDto> { SampleCustomer() };
@@ -217,5 +241,101 @@ public class CustomersControllerTests
         var result = await _sut.Delete(id);
 
         result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    // ─── GetByName / GetByEmail / Search ─────────────────────────────────────
+
+    [Fact]
+    public async Task GetByName_CacheHit_Returns200()
+    {
+        var cached = SampleCustomer();
+        _cacheService.Setup(c => c.GetStateAsync<CustomerDto>("Customer-Name-Acme"))
+            .ReturnsAsync(cached);
+
+        var result = await _sut.GetByName("Acme", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(cached);
+        _customerService.Verify(s => s.GetCustomerByNameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByName_CacheMiss_Exists_Returns200()
+    {
+        var dto = SampleCustomer();
+        _cacheService.Setup(c => c.GetStateAsync<CustomerDto>("Customer-Name-Acme"))
+            .ReturnsAsync((CustomerDto?)null);
+        _customerService.Setup(s => s.GetCustomerByNameAsync("Acme", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+        _cacheService.Setup(c => c.SaveStateAsync("Customer-Name-Acme", dto, It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByName("Acme", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(dto);
+    }
+
+    [Fact]
+    public async Task GetByName_NotFound_Returns404()
+    {
+        _cacheService.Setup(c => c.GetStateAsync<CustomerDto>("Customer-Name-Missing"))
+            .ReturnsAsync((CustomerDto?)null);
+        _customerService.Setup(s => s.GetCustomerByNameAsync("Missing", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CustomerDto?)null);
+
+        var result = await _sut.GetByName("Missing", CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetByEmail_Exists_Returns200()
+    {
+        var dto = SampleCustomer();
+        _cacheService.Setup(c => c.GetStateAsync<CustomerDto>("Customer-Email-billing@acme.test"))
+            .ReturnsAsync((CustomerDto?)null);
+        _customerService.Setup(s => s.GetCustomerByEmailAsync("billing@acme.test", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+        _cacheService.Setup(c => c.SaveStateAsync("Customer-Email-billing@acme.test", dto, It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByEmail("billing@acme.test", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(dto);
+    }
+
+    [Fact]
+    public async Task GetByEmail_NotFound_Returns404()
+    {
+        _cacheService.Setup(c => c.GetStateAsync<CustomerDto>("Customer-Email-none@test.com"))
+            .ReturnsAsync((CustomerDto?)null);
+        _customerService.Setup(s => s.GetCustomerByEmailAsync("none@test.com", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CustomerDto?)null);
+
+        var result = await _sut.GetByEmail("none@test.com", CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Search_ReturnsOk()
+    {
+        var page = new PaginatedResult<CustomerDto>(new List<CustomerDto> { SampleCustomer() }, 1, 10, 1);
+        _customerService.Setup(s => s.QueryCustomersAsync(It.IsAny<ISpecification<MyApp.Sales.Domain.Entities.Customer>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _sut.Search(new QuerySpec(), CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(page);
+    }
+
+    [Fact]
+    public async Task Search_InvalidQuery_Returns400()
+    {
+        _customerService.Setup(s => s.QueryCustomersAsync(It.IsAny<ISpecification<MyApp.Sales.Domain.Entities.Customer>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("bad filter"));
+
+        var result = await _sut.Search(new QuerySpec(), CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
     }
 }

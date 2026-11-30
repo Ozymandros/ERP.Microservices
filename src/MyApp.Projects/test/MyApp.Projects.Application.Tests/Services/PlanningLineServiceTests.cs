@@ -236,6 +236,77 @@ public class PlanningLineServiceTests
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*cannot be deleted*");
     }
 
+    [Fact]
+    public async Task CreateAsync_ItemLine_UsesProductDefaults()
+    {
+        var productId = Guid.NewGuid();
+        var products = new Mock<IInventoryProductLookupPort>();
+        products.Setup(p => p.GetProductAsync(productId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new InventoryProductSnapshot(productId, "Widget", "SKU-1", 40m));
+
+        var sut = new PlanningLineService(
+            _projects.Object, _tasks.Object, _lines.Object, Mock.Of<IProjectLedgerEntryRepository>(), _resources.Object,
+            products.Object, _currency.Object, Mock.Of<IMapper>(), _unitOfWork.Object,
+            Mock.Of<IEventPublisher>(), Mock.Of<ILogger<PlanningLineService>>());
+
+        await sut.CreateAsync(_project.Id, new CreateUpdatePlanningLineDto
+        {
+            ProjectTaskId = _task.Id,
+            Kind = ProjectLineKind.Item,
+            ProductId = productId,
+            Quantity = 2m
+        });
+
+        _added.Should().NotBeNull();
+        _added!.Description.Should().Be("Widget");
+        _added.UnitOfMeasure.Should().Be("PCS");
+        _added.UnitPrice.Should().Be(44.4444m);
+        _added.ProductId.Should().Be(productId);
+    }
+
+    [Fact]
+    public async Task CreateAsync_ExpenseWithoutDescription_Throws()
+    {
+        var act = () => _sut.CreateAsync(_project.Id, new CreateUpdatePlanningLineDto
+        {
+            ProjectTaskId = _task.Id,
+            Kind = ProjectLineKind.Expense,
+            Quantity = 1m
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WrongProject_ReturnsNull()
+    {
+        var line = new ProjectPlanningLine(Guid.NewGuid())
+        {
+            ProjectId = Guid.NewGuid(),
+            ProjectTaskId = _task.Id
+        };
+        _lines.Setup(r => r.GetByIdAsync(line.Id, It.IsAny<CancellationToken>())).ReturnsAsync(line);
+
+        var result = await _sut.GetByIdAsync(_project.Id, line.Id);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ListAsync_ReturnsMappedLines()
+    {
+        var line = new ProjectPlanningLine(Guid.NewGuid()) { ProjectId = _project.Id, Description = "L1" };
+        _lines.Setup(r => r.GetByProjectAsync(_project.Id, null, It.IsAny<CancellationToken>())).ReturnsAsync([line]);
+        var mapper = new Mock<IMapper>();
+        mapper.Setup(m => m.Map<List<PlanningLineDto>>(It.IsAny<List<ProjectPlanningLine>>()))
+            .Returns([new PlanningLineDto(line.Id) { Description = "L1" }]);
+
+        var sut = CreateSut(mapper.Object);
+        var result = await sut.ListAsync(_project.Id);
+
+        result.Should().ContainSingle(l => l.Description == "L1");
+    }
+
     private PlanningLineService CreateSut(IMapper mapper) =>
         new(_projects.Object, _tasks.Object, _lines.Object, Mock.Of<IProjectLedgerEntryRepository>(), _resources.Object,
             Mock.Of<IInventoryProductLookupPort>(), _currency.Object, mapper, _unitOfWork.Object,

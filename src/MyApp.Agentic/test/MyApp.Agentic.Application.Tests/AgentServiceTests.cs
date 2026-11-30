@@ -891,7 +891,7 @@ public class AgentServiceTests
         var userId = "user-123";
         var session = new AgentSession(sessionId, Guid.NewGuid(), userId);
 
-        _mockSessionRepository.Setup(r => r.GetByIdAsync(sessionId))
+        _mockSessionRepository.Setup(r => r.GetByIdAsync(sessionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(session);
 
         _mockSessionRepository.Setup(r => r.UpdateAsync(It.IsAny<AgentSession>()))
@@ -908,11 +908,120 @@ public class AgentServiceTests
         var sessionId = Guid.NewGuid();
         var session = new AgentSession(sessionId, Guid.NewGuid(), "other-user");
 
-        _mockSessionRepository.Setup(r => r.GetByIdAsync(sessionId))
+        _mockSessionRepository.Setup(r => r.GetByIdAsync(sessionId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(session);
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _service.EndSessionAsync(sessionId, "user-123"));
+    }
+
+    [Fact]
+    public async Task DeleteAsync_WhenAgentNotExists_DoesNotDeleteOrSaveChanges()
+    {
+        var agentId = Guid.NewGuid();
+        _mockAgentRepository.Setup(r => r.GetByIdAsync(agentId)).ReturnsAsync((Agent?)null);
+
+        await _service.DeleteAsync(agentId);
+
+        _mockAgentRepository.Verify(r => r.DeleteAsync(It.IsAny<Agent>()), Times.Never);
+        _mockUnitOfWork.Verify(u => u.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenOwnerUserIdProvided_CallsAuthServiceAndCreatesAgent()
+    {
+        var dto = new CreateAgentDto(
+            "Owned Agent", "Description", Guid.NewGuid(), Guid.NewGuid(), 0.5, "Instructions", "user-42");
+
+        _mockProviderRepository.Setup(r => r.GetByIdAsync(dto.ProviderId))
+            .ReturnsAsync(new AIProvider(dto.ProviderId, "OpenAI", "https://api.openai.com/v1", "sk-test-key"));
+        _mockModelRepository.Setup(r => r.GetByIdAsync(dto.ModelId))
+            .ReturnsAsync(new AIModel(dto.ModelId, dto.ProviderId, "GPT-5", "gpt-5", 8192, "chat"));
+        _mockAgentRepository.Setup(r => r.AddAsync(It.IsAny<Agent>())).ReturnsAsync((Agent a) => a);
+
+        var result = await _service.CreateAsync(dto);
+
+        Assert.Equal("Owned Agent", result.Name);
+        _mockServiceInvoker.Verify(s => s.InvokeAsync<object>(
+            It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenUserNotFoundInAuthService_ThrowsInvalidOperationException()
+    {
+        var dto = new CreateAgentDto(
+            "Owned Agent", "Description", Guid.NewGuid(), Guid.NewGuid(), 0.5, "Instructions", "missing-user");
+
+        _mockProviderRepository.Setup(r => r.GetByIdAsync(dto.ProviderId))
+            .ReturnsAsync(new AIProvider(dto.ProviderId, "OpenAI", "https://api.openai.com/v1", "sk-test-key"));
+        _mockModelRepository.Setup(r => r.GetByIdAsync(dto.ModelId))
+            .ReturnsAsync(new AIModel(dto.ModelId, dto.ProviderId, "GPT-5", "gpt-5", 8192, "chat"));
+        _mockServiceInvoker.Setup(s => s.InvokeAsync<object>(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((object?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CreateAsync(dto));
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenProviderNotFound_ThrowsInvalidOperationException()
+    {
+        var dto = new CreateAgentDto(
+            "Agent", "Description", Guid.NewGuid(), Guid.NewGuid(), 0.5, "Instructions", null);
+        _mockProviderRepository.Setup(r => r.GetByIdAsync(dto.ProviderId)).ReturnsAsync((AIProvider?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.CreateAsync(dto));
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_WhenAgentNotFound_ThrowsInvalidOperationException()
+    {
+        var request = new ProcessAgentMessageRequest(Guid.NewGuid(), "Hello");
+        _mockAgentRepository.Setup(r => r.GetByIdWithDetailsAsync(request.AgentId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Agent?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.ProcessMessageAsync(request, "user-123"));
+    }
+
+    [Fact]
+    public async Task SendMessageAsync_WhenSessionNotActive_ThrowsInvalidOperationException()
+    {
+        var sessionId = Guid.NewGuid();
+        var agentId = Guid.NewGuid();
+        var userId = "user-123";
+        var session = new AgentSession(sessionId, agentId, userId);
+        session.Complete();
+        var agent = CreateTestAgent(agentId);
+        typeof(AgentSession).GetProperty("Agent")?.SetValue(session, agent);
+
+        _mockSessionRepository.Setup(r => r.GetByIdWithAgentAsync(sessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(session);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.SendMessageAsync(sessionId, new SendMessageRequest("hi", null), userId));
+    }
+
+    [Fact]
+    public async Task EndSessionAsync_WhenSessionNotFound_ThrowsInvalidOperationException()
+    {
+        var sessionId = Guid.NewGuid();
+        _mockSessionRepository.Setup(r => r.GetByIdAsync(sessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AgentSession?)null);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.EndSessionAsync(sessionId, "user-123"));
+    }
+
+    [Fact]
+    public async Task GetSessionAsync_WhenUserNotOwner_ThrowsUnauthorizedAccessException()
+    {
+        var sessionId = Guid.NewGuid();
+        var session = new AgentSession(sessionId, Guid.NewGuid(), "owner");
+        _mockSessionRepository.Setup(r => r.GetByIdWithAgentAsync(sessionId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(session);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            _service.GetSessionAsync(sessionId, "other-user"));
     }
 }
 
