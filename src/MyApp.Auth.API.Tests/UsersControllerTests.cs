@@ -6,9 +6,11 @@ using Moq;
 using MyApp.Auth.API.Controllers;
 using MyApp.Auth.Application.Contracts.DTOs;
 using MyApp.Auth.Application.Contracts.Services;
+using MyApp.Auth.Domain.Entities;
 using MyApp.Shared.Domain.Caching;
 using MyApp.Shared.Domain.Pagination;
 using MyApp.Shared.Domain.Security;
+using MyApp.Shared.Domain.Specifications;
 using Xunit;
 
 namespace MyApp.Auth.API.Tests;
@@ -101,5 +103,224 @@ public class UsersControllerTests
 
         var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
         ok.Value.Should().Be(user);
+    }
+
+    [Fact]
+    public async Task GetAllPaginated_ReturnsOk()
+    {
+        var page = new PaginatedResult<UserDto>(
+            new[] { new UserDto(Guid.NewGuid()) { Username = "paged" } },
+            1, 10, 1);
+        _userService
+            .Setup(s => s.GetAllUsersPaginatedAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _sut.GetAllPaginated(1, 10, CancellationToken.None);
+
+        var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+        ok.Value.Should().Be(page);
+    }
+
+    [Fact]
+    public async Task Search_WithValidQuery_ReturnsOk()
+    {
+        var page = new PaginatedResult<UserDto>(
+            new[] { new UserDto(Guid.NewGuid()) { Username = "search" } },
+            1, 10, 1);
+        _userService
+            .Setup(s => s.QueryUsersAsync(It.IsAny<ISpecification<ApplicationUser>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _sut.Search(new QuerySpec(), CancellationToken.None);
+
+        var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
+        ok.Value.Should().Be(page);
+    }
+
+    [Fact]
+    public async Task Search_WithInvalidQuery_ReturnsBadRequest()
+    {
+        _userService
+            .Setup(s => s.QueryUsersAsync(It.IsAny<ISpecification<ApplicationUser>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("Invalid filter"));
+
+        var result = await _sut.Search(new QuerySpec(), CancellationToken.None);
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task CreateUser_WithValidDto_ReturnsCreated()
+    {
+        var createDto = new CreateUserDto(Guid.NewGuid())
+        {
+            Email = "new@test.com",
+            Username = "newuser01",
+            Password = "Password1!"
+        };
+        var created = new UserDto(createDto.Id) { Username = createDto.Username, Email = createDto.Email };
+        _userService.Setup(s => s.CreateUserAsync(createDto)).ReturnsAsync(created);
+
+        var result = await _sut.CreateUser(createDto);
+
+        var createdResult = result.Result.Should().BeOfType<CreatedAtActionResult>().Subject;
+        createdResult.Value.Should().Be(created);
+    }
+
+    [Fact]
+    public async Task CreateUser_WhenServiceReturnsNull_ReturnsBadRequest()
+    {
+        var createDto = new CreateUserDto(Guid.NewGuid())
+        {
+            Email = "fail@test.com",
+            Username = "failuser1",
+            Password = "Password1!"
+        };
+        _userService.Setup(s => s.CreateUserAsync(createDto)).ReturnsAsync((UserDto?)null);
+
+        var result = await _sut.CreateUser(createDto);
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_Found_ReturnsOk()
+    {
+        var user = new UserDto(Guid.NewGuid()) { Username = "me" };
+        _userService.Setup(s => s.GetCurrentUserAsync(It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        var result = await _sut.GetCurrentUser(CancellationToken.None);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(user);
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_NotFound_Returns404()
+    {
+        _userService.Setup(s => s.GetCurrentUserAsync(It.IsAny<CancellationToken>())).ReturnsAsync((UserDto?)null);
+
+        var result = await _sut.GetCurrentUser(CancellationToken.None);
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetByEmail_Found_ReturnsOk()
+    {
+        var user = new UserDto(Guid.NewGuid()) { Email = "a@test.com" };
+        _userService.Setup(s => s.GetUserByEmailAsync("a@test.com", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+
+        var result = await _sut.GetByEmail("a@test.com", CancellationToken.None);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(user);
+    }
+
+    [Fact]
+    public async Task GetByEmail_NotFound_Returns404()
+    {
+        _userService.Setup(s => s.GetUserByEmailAsync("missing@test.com", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UserDto?)null);
+
+        var result = await _sut.GetByEmail("missing@test.com", CancellationToken.None);
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Update_Success_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateUserDto(FirstName: "A", LastName: "B");
+        _userService.Setup(s => s.UpdateUserAsync(id, dto)).ReturnsAsync(true);
+        _cacheService.Setup(c => c.RemoveStateAsync($"User-{id}")).Returns(Task.CompletedTask);
+
+        var result = await _sut.Update(id, dto);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task Update_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateUserDto(FirstName: "A");
+        _userService.Setup(s => s.UpdateUserAsync(id, dto)).ReturnsAsync(false);
+
+        var result = await _sut.Update(id, dto);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Delete_Success_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _userService.Setup(s => s.DeleteUserAsync(id)).ReturnsAsync(true);
+        _cacheService.Setup(c => c.RemoveStateAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task Delete_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        _userService.Setup(s => s.DeleteUserAsync(id)).ReturnsAsync(false);
+
+        var result = await _sut.Delete(id);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task AssignRole_Success_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _userService.Setup(s => s.AssignRoleAsync(id, "Admin")).ReturnsAsync(true);
+        _cacheService.Setup(c => c.RemoveStateAsync($"User-{id}")).Returns(Task.CompletedTask);
+
+        var result = await _sut.AssignRole(id, "Admin");
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task AssignRole_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        _userService.Setup(s => s.AssignRoleAsync(id, "Missing")).ReturnsAsync(false);
+
+        var result = await _sut.AssignRole(id, "Missing");
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task RemoveRole_Success_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _userService.Setup(s => s.RemoveRoleAsync(id, "Admin")).ReturnsAsync(true);
+        _cacheService.Setup(c => c.RemoveStateAsync($"User-{id}")).Returns(Task.CompletedTask);
+
+        var result = await _sut.RemoveRole(id, "Admin");
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task GetRoles_CacheMiss_ReturnsRoles()
+    {
+        var id = Guid.NewGuid();
+        var roles = new List<RoleDto> { new(Guid.NewGuid()) { Name = "Admin" } };
+        _cacheService.Setup(c => c.GetStateAsync<IEnumerable<RoleDto>>($"Roles-{id}"))
+            .ReturnsAsync((IEnumerable<RoleDto>?)null);
+        _userService.Setup(s => s.GetUserRolesAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync(roles);
+        _cacheService.Setup(c => c.SaveStateAsync($"Roles-{id}", roles, It.IsAny<TimeSpan?>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.GetRoles(id, CancellationToken.None);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(roles);
     }
 }

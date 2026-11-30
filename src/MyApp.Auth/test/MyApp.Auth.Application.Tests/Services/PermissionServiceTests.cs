@@ -9,10 +9,13 @@ using MyApp.Auth.Application.Tests.Builders;
 using MyApp.Auth.Application.Tests.Common;
 using MyApp.Auth.Domain.Entities;
 using MyApp.Auth.Domain.Repositories;
+using MyApp.Auth.Domain.Specifications;
 using MyApp.Shared.Domain.DTOs;
 using MyApp.Shared.Domain.Messaging;
+using MyApp.Shared.Domain.Pagination;
 using MyApp.Shared.Domain.Repositories;
 using MyApp.Shared.Domain.Security;
+using MyApp.Shared.Domain.Specifications;
 using Xunit;
 
 namespace MyApp.Auth.Application.Tests.Services;
@@ -666,6 +669,79 @@ public class PermissionServiceTests : BaseServiceTest
 
         // Assert
         result.Should().BeFalse();
+        VerifyLoggerCalled(_mockLogger, LogLevel.Error, Times.Once());
+    }
+
+    #endregion
+
+    #region GetAllPermissionsPaginatedAsync / QueryPermissionsAsync
+
+    /// <summary>
+    /// Verifies paginated permissions are mapped from the repository page.
+    /// </summary>
+    [Fact]
+    public async Task GetAllPermissionsPaginatedAsync_ShouldReturnMappedPage()
+    {
+        var permissions = new List<Permission>
+        {
+            new PermissionBuilder().WithModule("Users").WithAction("Read").Build(),
+            new PermissionBuilder().WithModule("Users").WithAction("Write").Build()
+        };
+        var dtos = new List<PermissionDto>
+        {
+            new(Guid.NewGuid()) { Module = "Users", Action = "Read" },
+            new(Guid.NewGuid()) { Module = "Users", Action = "Write" }
+        };
+        var page = new PaginatedResult<Permission>(permissions, 1, 10, 2);
+
+        _mockPermissionRepository
+            .Setup(r => r.GetAllPaginatedAsync(1, 10, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        MockMapper.Setup(m => m.Map<IEnumerable<PermissionDto>>(permissions)).Returns(dtos);
+
+        var result = await _permissionService.GetAllPermissionsPaginatedAsync(1, 10);
+
+        result.Items.Should().BeEquivalentTo(dtos);
+        result.TotalCount.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Verifies QueryPermissionsAsync projects repository entities into PermissionDto rows.
+    /// </summary>
+    [Fact]
+    public async Task QueryPermissionsAsync_ShouldReturnProjectedDtos()
+    {
+        var permission = new PermissionBuilder().WithModule("Orders").WithAction("Create").Build();
+        permission.Description = "Create orders";
+        var page = new PaginatedResult<Permission>(new[] { permission }, 1, 10, 1);
+        var spec = new PermissionQuerySpec(new QuerySpec());
+
+        _mockPermissionRepository
+            .Setup(r => r.QueryAsync(spec, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _permissionService.QueryPermissionsAsync(spec);
+
+        result.Items.Should().HaveCount(1);
+        result.Items.First().Module.Should().Be("Orders");
+        result.Items.First().Action.Should().Be("Create");
+        result.TotalCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// Verifies QueryPermissionsAsync rethrows repository failures after logging.
+    /// </summary>
+    [Fact]
+    public async Task QueryPermissionsAsync_WhenRepositoryThrows_ShouldRethrow()
+    {
+        var spec = new PermissionQuerySpec(new QuerySpec());
+        _mockPermissionRepository
+            .Setup(r => r.QueryAsync(spec, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("db down"));
+
+        var act = async () => await _permissionService.QueryPermissionsAsync(spec);
+
+        await act.Should().ThrowAsync<Exception>().WithMessage("db down");
         VerifyLoggerCalled(_mockLogger, LogLevel.Error, Times.Once());
     }
 

@@ -85,4 +85,138 @@ public class OpportunitiesControllerTests
 
         result.Should().BeOfType<OkObjectResult>();
     }
+
+    [Fact]
+    public async Task GetForecast_WithoutOwner_ReturnsBadRequest()
+    {
+        var result = await _sut.GetForecast(null, null, null, CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetForecast_WithOwner_ReturnsOk()
+    {
+        var summary = new ForecastSummaryDto("owner", null, null, 0, 0m, 0m, []);
+        _service.Setup(s => s.GetForecastSummaryAsync("owner", null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(summary);
+
+        var result = await _sut.GetForecast("owner", null, null, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(summary);
+    }
+
+    [Fact]
+    public async Task UpdateForecast_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateOpportunityForecastDto(0.8m, 5000m, null);
+        _service.Setup(s => s.UpdateForecastAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(Sample());
+
+        var result = await _sut.UpdateForecast(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task UpdateForecast_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateOpportunityForecastDto(0.5m, null, null);
+        _service.Setup(s => s.UpdateForecastAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.UpdateForecast(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task MoveStage_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new MoveOpportunityStageDto("Negotiation");
+        _service.Setup(s => s.MoveStageAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(Sample());
+
+        var result = await _sut.MoveStage(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task MarkLost_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new MarkOpportunityLostDto("Budget");
+        _service.Setup(s => s.MarkLostAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(Sample());
+
+        var result = await _sut.MarkLost(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task MarkLost_Conflict_ReturnsConflict()
+    {
+        var id = Guid.NewGuid();
+        var dto = new MarkOpportunityLostDto("Budget");
+        _service.Setup(s => s.MarkLostAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("already closed"));
+
+        var result = await _sut.MarkLost(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<ConflictObjectResult>();
+    }
+
+    [Fact]
+    public async Task AddLine_ReturnsCreated()
+    {
+        var id = Guid.NewGuid();
+        var dto = new CreateOpportunityLineDto("Item", 2m, 100m);
+        var line = new OpportunityLineDto(Guid.NewGuid(), id, null, null, "Item", 2m, 100m, 0m, 200m, DateTime.UtcNow, null);
+        _service.Setup(s => s.AddLineAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(line);
+
+        var result = await _sut.AddLine(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+    }
+
+    [Fact]
+    public async Task UpdateLine_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        var dto = new UpdateOpportunityLineDto("Updated", 1m, 50m);
+        var line = new OpportunityLineDto(lineId, id, null, null, "Updated", 1m, 50m, 0m, 50m, DateTime.UtcNow, null);
+        _service.Setup(s => s.UpdateLineAsync(id, lineId, dto, It.IsAny<CancellationToken>())).ReturnsAsync(line);
+
+        var result = await _sut.UpdateLine(id, lineId, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task RemoveLine_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        _service.Setup(s => s.RemoveLineAsync(id, lineId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.RemoveLine(id, lineId, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task RemoveLine_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        _service.Setup(s => s.RemoveLineAsync(id, lineId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.RemoveLine(id, lineId, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
 }

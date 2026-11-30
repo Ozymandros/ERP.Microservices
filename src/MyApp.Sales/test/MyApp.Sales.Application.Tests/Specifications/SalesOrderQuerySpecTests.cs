@@ -85,6 +85,21 @@ public class SalesOrderQuerySpecTests
         result.All(o => o.TotalAmount >= 150m).Should().BeTrue();
     }
 
+    /// <summary>Verifies that ApplyFilters returns only orders whose TotalAmount is less than or equal to the TotalAmountMax filter.</summary>
+    [Fact]
+    public void ApplyFilters_WithMaxTotalFilter_ReturnsFilteredOrders()
+    {
+        var querySpec = new QuerySpec();
+        querySpec.Filters = new Dictionary<string, string> { { "TotalAmountMax", "150" } };
+        var spec = new SalesOrderQuerySpec(querySpec);
+        var data = CreateTestData();
+
+        var result = spec.ApplyFilters(data).ToList();
+
+        result.Should().HaveCount(2);
+        result.All(o => o.TotalAmount <= 150m).Should().BeTrue();
+    }
+
     /// <summary>Verifies that ApplyFilters matches orders by order number when a free-text search term is supplied.</summary>
     [Fact]
     public void ApplyFilters_WithSearchTerm_ReturnsMatchingOrders()
