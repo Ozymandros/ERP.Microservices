@@ -277,4 +277,57 @@ public class SalesOrdersControllerTests
 
         result.Should().BeOfType<BadRequestObjectResult>();
     }
+
+    [Fact]
+    public async Task CreateQuote_Valid_Returns201()
+    {
+        var dto = new CreateQuoteDto("Q-001", Guid.NewGuid(), DateTime.UtcNow, 30,
+            new List<CreateUpdateSalesOrderLineDto> { new(Guid.NewGuid(), 1, 10m) });
+        var created = SampleOrder();
+        _salesOrderService.Setup(s => s.CreateQuoteAsync(dto)).ReturnsAsync(created);
+        _cacheService.Setup(c => c.RemoveStateAsync("all_sales_orders")).Returns(Task.CompletedTask);
+
+        var result = await _sut.CreateQuote(dto);
+
+        result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().Be(created);
+    }
+
+    [Fact]
+    public async Task CreateQuote_Failure_Returns400()
+    {
+        var dto = new CreateQuoteDto("Q-001", Guid.NewGuid(), DateTime.UtcNow);
+        _salesOrderService.Setup(s => s.CreateQuoteAsync(dto))
+            .ThrowsAsync(new InvalidOperationException("customer missing"));
+
+        var result = await _sut.CreateQuote(dto);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task CheckStockAvailability_ReturnsOk()
+    {
+        var lines = new List<CreateUpdateSalesOrderLineDto> { new(Guid.NewGuid(), 2, 10m) };
+        var availability = new List<StockAvailabilityCheckDto>
+        {
+            new() { ProductId = lines[0].ProductId, RequestedQuantity = 2, AvailableQuantity = 5, IsAvailable = true }
+        };
+        _salesOrderService.Setup(s => s.CheckStockAvailabilityAsync(lines)).ReturnsAsync(availability);
+
+        var result = await _sut.CheckStockAvailability(lines);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(availability);
+    }
+
+    [Fact]
+    public async Task CheckStockAvailability_Failure_Returns400()
+    {
+        var lines = new List<CreateUpdateSalesOrderLineDto> { new(Guid.NewGuid(), 1, 1m) };
+        _salesOrderService.Setup(s => s.CheckStockAvailabilityAsync(lines))
+            .ThrowsAsync(new Exception("inventory down"));
+
+        var result = await _sut.CheckStockAvailability(lines);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
 }

@@ -274,4 +274,129 @@ public class EntityChangeServiceTests
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task GetByIdAsync_NotFound_ReturnsNull()
+    {
+        var id = Guid.NewGuid();
+        _cache.Setup(c => c.GetStateAsync<EntityChangeDto>($"audit:entity-change:{id}"))
+            .ReturnsAsync((EntityChangeDto?)null);
+        _repository.Setup(r => r.GetByIdWithPropertiesAsync(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((EntityChange?)null);
+
+        var result = await _sut.GetByIdAsync(id);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RecordFromEventAsync_SkipsUnmappedPayloadStates()
+    {
+        var evt = new EntityChangesSavedEvent(
+            ServiceNames.Billing,
+            [
+                new EntityChangePayload(
+                    "Invoice",
+                    Guid.NewGuid(),
+                    "Detached",
+                    [],
+                    null,
+                    null)
+            ]);
+
+        await _sut.RecordFromEventAsync(evt);
+
+        _repository.Verify(r => r.AddAsync(It.IsAny<EntityChange>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByEntityAsync_CreatedChange_DoesNotDerivePropertyChanges()
+    {
+        var entityId = Guid.NewGuid();
+        var change = new EntityChange(Guid.NewGuid())
+        {
+            EntityName = "Product",
+            EntityId = entityId,
+            ChangeType = ChangeTypeEnum.Created,
+            OriginalValue = null,
+            NewValue = """{"Name":"Alpha"}""",
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "user"
+        };
+
+        _cache.Setup(c => c.GetStateAsync<List<EntityChangeDto>>(It.IsAny<string>()))
+            .ReturnsAsync((List<EntityChangeDto>?)null);
+        _repository.Setup(r => r.GetByEntityAsync("Product", entityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EntityChange> { change });
+        _cache.Setup(c => c.SaveStateAsync(It.IsAny<string>(), It.IsAny<List<EntityChangeDto>>(), It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByEntityAsync("Product", entityId);
+
+        result.Should().ContainSingle();
+        result[0].PropertyChanges.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetByEntityAsync_UpdatedWithExistingPropertyChanges_KeepsThem()
+    {
+        var entityId = Guid.NewGuid();
+        var change = new EntityChange(Guid.NewGuid())
+        {
+            EntityName = "Product",
+            EntityId = entityId,
+            ChangeType = ChangeTypeEnum.Updated,
+            OriginalValue = """{"Name":"Alpha"}""",
+            NewValue = """{"Name":"Beta"}""",
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "user"
+        };
+        change.PropertyChanges.Add(new PropertyChange(Guid.NewGuid())
+        {
+            EntityChangeId = change.Id,
+            PropertyName = "Status",
+            OriginalValue = "A",
+            NewValue = "B"
+        });
+
+        _cache.Setup(c => c.GetStateAsync<List<EntityChangeDto>>(It.IsAny<string>()))
+            .ReturnsAsync((List<EntityChangeDto>?)null);
+        _repository.Setup(r => r.GetByEntityAsync("Product", entityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EntityChange> { change });
+        _cache.Setup(c => c.SaveStateAsync(It.IsAny<string>(), It.IsAny<List<EntityChangeDto>>(), It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByEntityAsync("Product", entityId);
+
+        result.Should().ContainSingle();
+        result[0].PropertyChanges.Should().ContainSingle(p => p.PropertyName == "Status");
+    }
+
+    [Fact]
+    public async Task GetByEntityAsync_UpdatedWithEmptySnapshots_DoesNotDerive()
+    {
+        var entityId = Guid.NewGuid();
+        var change = new EntityChange(Guid.NewGuid())
+        {
+            EntityName = "Product",
+            EntityId = entityId,
+            ChangeType = ChangeTypeEnum.Updated,
+            OriginalValue = " ",
+            NewValue = null,
+            CreatedAt = DateTime.UtcNow,
+            CreatedBy = "user"
+        };
+
+        _cache.Setup(c => c.GetStateAsync<List<EntityChangeDto>>(It.IsAny<string>()))
+            .ReturnsAsync((List<EntityChangeDto>?)null);
+        _repository.Setup(r => r.GetByEntityAsync("Product", entityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EntityChange> { change });
+        _cache.Setup(c => c.SaveStateAsync(It.IsAny<string>(), It.IsAny<List<EntityChangeDto>>(), It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByEntityAsync("Product", entityId);
+
+        result.Should().ContainSingle();
+        result[0].PropertyChanges.Should().BeEmpty();
+    }
 }

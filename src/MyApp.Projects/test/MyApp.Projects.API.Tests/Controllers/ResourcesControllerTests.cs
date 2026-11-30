@@ -58,4 +58,43 @@ public class ResourcesControllerTests
         var result = await _sut.GetById(id);
         result.Should().BeOfType<NotFoundObjectResult>();
     }
+
+    [Fact]
+    public async Task Create_ReturnsCreated()
+    {
+        var dto = new CreateUpdateResourceDto { ResourceNo = "R1", Name = "Consultant", BaseUnitOfMeasure = "HOUR" };
+        var created = new ResourceDto(Guid.NewGuid()) { ResourceNo = "R1", Name = "Consultant" };
+        _service.Setup(s => s.CreateAsync(dto, It.IsAny<CancellationToken>())).ReturnsAsync(created);
+        _cache.Setup(c => c.RemoveStateAsync("all_project_resources")).Returns(Task.CompletedTask);
+
+        var result = await _sut.Create(dto);
+
+        result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().Be(created);
+    }
+
+    [Fact]
+    public async Task Update_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new CreateUpdateResourceDto { ResourceNo = "R1", Name = "Updated", BaseUnitOfMeasure = "HOUR" };
+        var updated = new ResourceDto(id) { ResourceNo = "R1", Name = "Updated" };
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+        _cache.Setup(c => c.RemoveStateAsync("all_project_resources")).Returns(Task.CompletedTask);
+
+        var result = await _sut.Update(id, dto);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _cache.Setup(c => c.RemoveStateAsync("all_project_resources")).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }

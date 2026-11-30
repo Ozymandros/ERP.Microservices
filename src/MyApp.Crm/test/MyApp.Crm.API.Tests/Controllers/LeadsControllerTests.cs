@@ -86,4 +86,40 @@ public class LeadsControllerTests
 
         result.Should().BeOfType<NotFoundObjectResult>();
     }
+
+    [Fact]
+    public async Task Qualify_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        var dto = new QualifyLeadDto(Guid.NewGuid());
+        _service.Setup(s => s.QualifyAsync(id, dto, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Qualify(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
+
+    [Fact]
+    public async Task Qualify_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new QualifyLeadDto(Guid.NewGuid());
+        _service.Setup(s => s.QualifyAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.Qualify(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }
