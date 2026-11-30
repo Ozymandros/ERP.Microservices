@@ -202,7 +202,210 @@ public class OpportunityServiceTests
             svc.GetForecastSummaryAsync("  ", null, null));
     }
 
+    [Fact]
+    public async Task MarkWonAsync_ConvertToQuoteWithoutQuoteDetails_Throws()
+    {
+        var (svc, repo, mapper) = CreateService();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            svc.MarkWonAsync(opp.Id, new MarkOpportunityWonRequest(null, true, null)));
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_ConvertWithEmptyOppLines_Throws()
+    {
+        var (svc, repo, mapper, sales) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        var request = new MarkOpportunityWonRequest(
+            null, true, new ConvertOpportunityToQuoteDto(30, new List<CrmQuoteLineDto>(), null));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.MarkWonAsync(opp.Id, request));
+        sales.Verify(s => s.CreateQuoteAsync(It.IsAny<CreateSalesQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_LineMissingProductId_Throws()
+    {
+        var (svc, repo, mapper, _) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        opp.AddLine(Guid.NewGuid(), "No product", 1m, 10m, 0m);
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        var request = new MarkOpportunityWonRequest(
+            null, true, new ConvertOpportunityToQuoteDto(30, new List<CrmQuoteLineDto>(), null));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.MarkWonAsync(opp.Id, request));
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_NonIntegerQuantity_Throws()
+    {
+        var (svc, repo, mapper, _) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        opp.AddLine(Guid.NewGuid(), "Frac", 2.5m, 10m, 0m, productId: Guid.NewGuid());
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        var request = new MarkOpportunityWonRequest(
+            null, true, new ConvertOpportunityToQuoteDto(30, new List<CrmQuoteLineDto>(), null));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => svc.MarkWonAsync(opp.Id, request));
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_AlreadyConverted_DoesNotCreateSecondQuote()
+    {
+        var (svc, repo, mapper, sales) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        opp.MarkWon();
+        opp.SetConvertedQuote(Guid.NewGuid(), "Q-EXISTING");
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        repo.Setup(r => r.UpdateAsync(opp)).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        var request = new MarkOpportunityWonRequest(
+            null, true, new ConvertOpportunityToQuoteDto(30, new List<CrmQuoteLineDto>
+            {
+                new(Guid.NewGuid(), 1, 10m)
+            }, null));
+
+        await svc.MarkWonAsync(opp.Id, request);
+
+        sales.Verify(s => s.CreateQuoteAsync(It.IsAny<CreateSalesQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_ExplicitQuoteLines_UsesProvidedLines()
+    {
+        var (svc, repo, mapper, sales) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        var productId = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        repo.Setup(r => r.UpdateAsync(opp)).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+        sales.Setup(s => s.CreateQuoteAsync(It.IsAny<CreateSalesQuoteRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SalesQuoteSnapshot(Guid.NewGuid(), "Q-2"));
+
+        var request = new MarkOpportunityWonRequest(
+            null, true, new ConvertOpportunityToQuoteDto(15, new List<CrmQuoteLineDto>
+            {
+                new(productId, 3, 25m)
+            }, null));
+
+        await svc.MarkWonAsync(opp.Id, request);
+
+        sales.Verify(s => s.CreateQuoteAsync(
+            It.Is<CreateSalesQuoteRequest>(r => r.Lines.Count == 1 && r.Lines[0].ProductId == productId && r.Lines[0].Quantity == 3),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_MissingOpportunity_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.MarkWonAsync(id, new MarkOpportunityWonRequest(null, false, null)));
+    }
+
+    [Fact]
+    public async Task MarkWonAsync_WithoutConversion_PublishesWonOnly()
+    {
+        var (svc, repo, mapper, sales) = CreateServiceWithSales();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        repo.Setup(r => r.UpdateAsync(opp)).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns((Opportunity o) => Map(o));
+
+        var result = await svc.MarkWonAsync(opp.Id, new MarkOpportunityWonRequest("done", false, null));
+
+        Assert.Equal(OpportunityStage.Won.ToString(), result.Stage);
+        sales.Verify(s => s.CreateQuoteAsync(It.IsAny<CreateSalesQuoteRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task MoveStageAsync_InvalidStage_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            svc.MoveStageAsync(opp.Id, new MoveOpportunityStageDto("NotAStage")));
+    }
+
+    [Fact]
+    public async Task MoveStageAsync_Missing_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.MoveStageAsync(id, new MoveOpportunityStageDto("Qualification")));
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_Missing_ReturnsNull()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        var result = await svc.GetByIdAsync(id);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task UpdateLineAsync_Existing_UpdatesFields()
+    {
+        var (svc, repo, mapper) = CreateService();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        var line = opp.AddLine(Guid.NewGuid(), "Old", 1m, 10m, 0m, productId: Guid.NewGuid());
+        repo.Setup(r => r.GetByIdAsync(opp.Id, It.IsAny<CancellationToken>())).ReturnsAsync(opp);
+        repo.Setup(r => r.UpdateAsync(opp)).ReturnsAsync(opp);
+        mapper.Setup(m => m.Map<OpportunityLineDto>(It.IsAny<OpportunityLine>()))
+            .Returns((OpportunityLine l) => new OpportunityLineDto(
+                l.Id, l.OpportunityId, l.ProductId, l.Sku, l.Description, l.Quantity, l.UnitPrice,
+                l.DiscountPercent, l.LineTotal, l.CreatedAt, l.UpdatedAt));
+
+        var result = await svc.UpdateLineAsync(opp.Id, line.Id, new UpdateOpportunityLineDto("New", 5m, 20m, 0m, line.ProductId, null));
+
+        Assert.Equal("New", result.Description);
+        Assert.Equal(5m, result.Quantity);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Valid_AddsAndPublishes()
+    {
+        var (svc, repo, mapper) = CreateService();
+        repo.Setup(r => r.AddAsync(It.IsAny<Opportunity>())).ReturnsAsync((Opportunity o) => o);
+        mapper.Setup(m => m.Map<OpportunityDto>(It.IsAny<Opportunity>())).Returns((Opportunity o) => Map(o));
+
+        var result = await svc.CreateAsync(new CreateOpportunityDto(
+            Guid.NewGuid(), "New Opp", "owner", null));
+
+        Assert.Equal("New Opp", result.Name);
+        repo.Verify(r => r.AddAsync(It.IsAny<Opportunity>()), Times.Once);
+    }
+
     private static (OpportunityService Svc, Mock<IOpportunityRepository> Repo, Mock<IMapper> Mapper) CreateService()
+    {
+        var (svc, repo, mapper, _) = CreateServiceWithSales();
+        return (svc, repo, mapper);
+    }
+
+    private static (OpportunityService Svc, Mock<IOpportunityRepository> Repo, Mock<IMapper> Mapper, Mock<ISalesQuoteCreationPort> Sales) CreateServiceWithSales()
     {
         var repo = new Mock<IOpportunityRepository>();
         var mapper = new Mock<IMapper>();
@@ -212,6 +415,7 @@ public class OpportunityServiceTests
         var publisher = new Mock<IEventPublisher>();
         publisher.Setup(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
+        var sales = new Mock<ISalesQuoteCreationPort>();
 
         var svc = new OpportunityService(
             repo.Object,
@@ -219,8 +423,8 @@ public class OpportunityServiceTests
             Mock.Of<ILogger<OpportunityService>>(),
             unitOfWork.Object,
             publisher.Object,
-            Mock.Of<ISalesQuoteCreationPort>());
-        return (svc, repo, mapper);
+            sales.Object);
+        return (svc, repo, mapper, sales);
     }
 
     private static OpportunityDto Map(Opportunity o) =>

@@ -225,6 +225,202 @@ public class ProjectServiceTests
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Planning or Quote*");
     }
+
+    [Fact]
+    public async Task GetByIdAsync_Missing_ReturnsNull()
+    {
+        var id = Guid.NewGuid();
+        _projects.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
+
+        var result = await _sut.GetByIdAsync(id);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_CompletedProjectChangingDescription_Throws()
+    {
+        var project = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-1",
+            Description = "Done",
+            CustomerId = Guid.NewGuid(),
+            CurrencyCode = "EUR",
+            Status = ProjectStatus.Completed
+        };
+        _projects.Setup(r => r.GetByIdAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+        _projects.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+
+        var act = () => _sut.UpdateAsync(project.Id, new UpdateProjectDto
+        {
+            Description = "Changed",
+            CustomerId = project.CustomerId,
+            CurrencyCode = "EUR"
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*completed*");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_CompletedProjectOnlyBlocked_Succeeds()
+    {
+        var project = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-1",
+            Description = "Done",
+            CustomerId = Guid.NewGuid(),
+            CurrencyCode = "EUR",
+            Status = ProjectStatus.Completed,
+            Blocked = ProjectBlocked.None
+        };
+        _projects.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+        _projects.Setup(r => r.GetByIdAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(project);
+        _planningLines.Setup(r => r.GetByProjectAsync(project.Id, null, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _ledger.Setup(r => r.AnyForProjectAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+
+        var result = await _sut.UpdateAsync(project.Id, new UpdateProjectDto
+        {
+            Description = "Done",
+            CustomerId = project.CustomerId,
+            CurrencyCode = "EUR",
+            Blocked = ProjectBlocked.All
+        });
+
+        project.Blocked.Should().Be(ProjectBlocked.All);
+        result.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_CurrencyChangeWithPlanningLines_Throws()
+    {
+        var project = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-1",
+            Description = "Open",
+            CustomerId = Guid.NewGuid(),
+            CurrencyCode = "EUR",
+            Status = ProjectStatus.Open
+        };
+        _projects.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+        _currency.Setup(c => c.GetByCodeAsync("USD", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CurrencyDto(Guid.NewGuid()) { Code = "USD" });
+        _currency.Setup(c => c.GetRateAsync("USD", It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(1.1m);
+        _planningLines.Setup(r => r.GetByProjectAsync(project.Id, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ProjectPlanningLine(Guid.NewGuid()) { ProjectId = project.Id }]);
+
+        var act = () => _sut.UpdateAsync(project.Id, new UpdateProjectDto
+        {
+            Description = "Open",
+            CustomerId = project.CustomerId,
+            CurrencyCode = "USD"
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*currency cannot be changed*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_CustomerMissing_Throws()
+    {
+        var customerId = Guid.NewGuid();
+        _customers.Setup(c => c.GetCustomerAsync(customerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SalesCustomerSnapshot?)null);
+
+        var act = () => _sut.CreateAsync(new CreateProjectDto
+        {
+            Description = "X",
+            CustomerId = customerId
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*does not exist*");
+    }
+
+    [Fact]
+    public async Task GetStatisticsAsync_RollsUpTasksAndTotals()
+    {
+        var project = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-1",
+            CurrencyCode = "EUR",
+            Status = ProjectStatus.Open
+        };
+        var task = new ProjectTask(Guid.NewGuid())
+        {
+            ProjectId = project.Id,
+            TaskNo = "1000",
+            Description = "Work",
+            TaskType = ProjectTaskType.Posting
+        };
+        var line = new ProjectPlanningLine(Guid.NewGuid())
+        {
+            ProjectId = project.Id,
+            ProjectTaskId = task.Id,
+            LineType = PlanningLineType.BudgetAndBillable,
+            Quantity = 2m,
+            UnitCostLcy = 10m,
+            UnitPrice = 20m,
+            ExchangeRate = 1m
+        };
+        line.Recalculate();
+
+        _projects.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+        _tasks.Setup(r => r.GetByProjectAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync([task]);
+        _planningLines.Setup(r => r.GetByProjectAsync(project.Id, null, It.IsAny<CancellationToken>())).ReturnsAsync([line]);
+        _ledger.Setup(r => r.GetByProjectAsync(project.Id, null, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var result = await _sut.GetStatisticsAsync(project.Id);
+
+        result.ProjectId.Should().Be(project.Id);
+        result.Totals.BudgetCostLcy.Should().Be(20m);
+        result.Tasks.Should().ContainSingle(t => t.TaskNo == "1000");
+    }
+
+    [Fact]
+    public async Task CopyAsync_WithoutPlanningLines_SkipsLineCopy()
+    {
+        var source = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-SRC",
+            Description = "Source",
+            CustomerId = Guid.NewGuid(),
+            CurrencyCode = "EUR",
+            Status = ProjectStatus.Open
+        };
+        var task = new ProjectTask(Guid.NewGuid())
+        {
+            ProjectId = source.Id,
+            TaskNo = "1000",
+            Description = "Task",
+            TaskType = ProjectTaskType.Posting
+        };
+
+        _projects.Setup(r => r.GetByIdAsync(source.Id)).ReturnsAsync(source);
+        _projects.Setup(r => r.CountByNumberPrefixAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _projects.Setup(r => r.GetByNumberAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
+        _projects.Setup(r => r.AddAsync(It.IsAny<Project>())).ReturnsAsync((Project p) => p);
+        _tasks.Setup(r => r.GetByProjectAsync(source.Id, It.IsAny<CancellationToken>())).ReturnsAsync([task]);
+        _tasks.Setup(r => r.AddAsync(It.IsAny<ProjectTask>())).ReturnsAsync((ProjectTask t) => t);
+
+        await _sut.CopyAsync(source.Id, new CopyProjectDto { IncludePlanningLines = false });
+
+        _planningLines.Verify(r => r.AddAsync(It.IsAny<ProjectPlanningLine>()), Times.Never);
+        _planningLines.Verify(r => r.GetByProjectAsync(source.Id, null, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_PlanningWithLedger_Throws()
+    {
+        var project = new Project(Guid.NewGuid())
+        {
+            ProjectNumber = "PRJ-1",
+            Status = ProjectStatus.Planning
+        };
+        _projects.Setup(r => r.GetByIdAsync(project.Id)).ReturnsAsync(project);
+        _ledger.Setup(r => r.AnyForProjectAsync(project.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var act = () => _sut.DeleteAsync(project.Id);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*ledger*");
+    }
 }
 
 public class ProjectStatisticsCalculatorTests

@@ -108,6 +108,60 @@ public class LeadServiceTests
         repo.Verify(r => r.DeleteAsync(It.IsAny<Lead>()), Times.Never);
     }
 
+    [Fact]
+    public async Task GetByIdAsync_Existing_ReturnsMapped()
+    {
+        var (svc, repo, mapper, _) = CreateService();
+        var lead = new Lead(Guid.NewGuid(), "Lead", "owner");
+        repo.Setup(r => r.GetByIdAsync(lead.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lead);
+        mapper.Setup(m => m.Map<LeadDto>(lead)).Returns(Map(lead));
+
+        var result = await svc.GetByIdAsync(lead.Id);
+
+        Assert.NotNull(result);
+        Assert.Equal("Lead", result!.Title);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_Missing_ReturnsNull()
+    {
+        var (svc, repo, _, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Lead?)null);
+
+        Assert.Null(await svc.GetByIdAsync(id));
+    }
+
+    [Fact]
+    public async Task ListAsync_ReturnsMapped()
+    {
+        var (svc, repo, mapper, _) = CreateService();
+        var lead = new Lead(Guid.NewGuid(), "Lead", "owner");
+        repo.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([lead]);
+        mapper.Setup(m => m.Map<IEnumerable<LeadDto>>(It.IsAny<IEnumerable<Lead>>()))
+            .Returns([Map(lead)]);
+
+        var result = (await svc.ListAsync()).ToList();
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task QueryAsync_ReturnsPaginated()
+    {
+        var (svc, repo, mapper, _) = CreateService();
+        var lead = new Lead(Guid.NewGuid(), "Lead", "owner");
+        var page = new MyApp.Shared.Domain.Pagination.PaginatedResult<Lead>([lead], 1, 10, 1);
+        repo.Setup(r => r.QueryAsync(It.IsAny<MyApp.Shared.Domain.Specifications.ISpecification<Lead>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        mapper.Setup(m => m.Map<LeadDto>(lead)).Returns(Map(lead));
+
+        var result = await svc.QueryAsync(new LeadQuerySpec(new MyApp.Shared.Domain.Pagination.QuerySpec()));
+
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.TotalCount);
+    }
+
     private static (LeadService Svc, Mock<ILeadRepository> Repo, Mock<IMapper> Mapper, Mock<IEventPublisher> Publisher) CreateService()
     {
         var repo = new Mock<ILeadRepository>();

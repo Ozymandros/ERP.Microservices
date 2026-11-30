@@ -126,4 +126,98 @@ public class ProjectTaskServiceTests
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
+
+    [Fact]
+    public async Task UpdateAsync_PostingWithChildren_Throws()
+    {
+        var root = AddTask("1000", type: ProjectTaskType.Heading);
+        AddTask("1100", root.Id);
+
+        var act = () => _sut.UpdateAsync(_project.Id, root.Id, new UpdateProjectTaskDto
+        {
+            TaskNo = "1000",
+            Description = "Root",
+            TaskType = ProjectTaskType.Posting
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*children*");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_HeadingWithPlanningData_Throws()
+    {
+        var task = AddTask("1000", type: ProjectTaskType.Posting);
+        _lines.Setup(r => r.AnyForTaskAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var act = () => _sut.UpdateAsync(_project.Id, task.Id, new UpdateProjectTaskDto
+        {
+            TaskNo = "1000",
+            Description = "Task",
+            TaskType = ProjectTaskType.Heading
+        });
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*Posting*");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_EndBeforeStart_Throws()
+    {
+        var task = AddTask("1000");
+
+        var act = () => _sut.UpdateAsync(_project.Id, task.Id, new UpdateProjectTaskDto
+        {
+            TaskNo = "1000",
+            Description = "Task",
+            StartDate = DateTime.UtcNow.Date.AddDays(5),
+            EndDate = DateTime.UtcNow.Date
+        });
+
+        await act.Should().ThrowAsync<ArgumentException>();
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_BuildsHierarchy()
+    {
+        var root = AddTask("1000", type: ProjectTaskType.Heading);
+        root.SortOrder = 10;
+        var child = AddTask("1100", root.Id);
+        child.SortOrder = 10;
+
+        var mapper = new Mock<IMapper>();
+        mapper.Setup(m => m.Map<ProjectTaskDto>(It.IsAny<ProjectTask>()))
+            .Returns((ProjectTask t) => new ProjectTaskDto(t.Id) { TaskNo = t.TaskNo, Description = t.Description });
+        var sut = new ProjectTaskService(
+            _projects.Object, _tasks.Object, _lines.Object, _ledger.Object, mapper.Object,
+            _unitOfWork.Object, Mock.Of<IEventPublisher>(), Mock.Of<ILogger<ProjectTaskService>>());
+
+        var tree = await sut.GetTreeAsync(_project.Id);
+
+        tree.Should().ContainSingle(n => n.Task.TaskNo == "1000" && n.Level == 0);
+        tree[0].Children.Should().ContainSingle(n => n.Task.TaskNo == "1100" && n.Level == 1);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WrongProject_ReturnsNull()
+    {
+        var task = AddTask("1000");
+        task.ProjectId = Guid.NewGuid();
+        _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
+
+        var result = await _sut.GetByIdAsync(_project.Id, task.Id);
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_LeafWithoutData_Deletes()
+    {
+        var task = AddTask("1000");
+        _lines.Setup(r => r.AnyForTaskAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _ledger.Setup(r => r.AnyForTaskAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        _tasks.Setup(r => r.DeleteAsync(task)).Returns(Task.CompletedTask);
+
+        await _sut.DeleteAsync(_project.Id, task.Id);
+
+        _tasks.Verify(r => r.DeleteAsync(task), Times.Once);
+    }
 }

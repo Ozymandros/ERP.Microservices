@@ -105,6 +105,64 @@ public class AccountServiceTests
             _sut.UpsertFromSalesAsync(new UpsertAccountDto(Guid.Empty, "Acme", null, null, null, null)));
     }
 
+    [Fact]
+    public async Task GetByIdAsync_Missing_ReturnsNull()
+    {
+        var id = Guid.NewGuid();
+        _repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Account?)null);
+
+        var result = await _sut.GetByIdAsync(id);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetByCustomerIdAsync_Existing_ReturnsMapped()
+    {
+        var customerId = Guid.NewGuid();
+        var account = new Account(Guid.NewGuid(), customerId, "Acme");
+        _repo.Setup(r => r.GetByCustomerIdAsync(customerId, It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        _mapper.Setup(m => m.Map<AccountDto>(account)).Returns(Map(account));
+
+        var result = await _sut.GetByCustomerIdAsync(customerId);
+
+        Assert.NotNull(result);
+        Assert.Equal(customerId, result!.CustomerId);
+    }
+
+    [Fact]
+    public async Task GetByTaxIdAsync_Missing_ReturnsNull()
+    {
+        _repo.Setup(r => r.GetByTaxIdAsync("TAX", It.IsAny<CancellationToken>())).ReturnsAsync((Account?)null);
+
+        var result = await _sut.GetByTaxIdAsync("TAX");
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task ListAsync_ReturnsMapped()
+    {
+        var account = new Account(Guid.NewGuid(), Guid.NewGuid(), "Acme");
+        _repo.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([account]);
+        _mapper.Setup(m => m.Map<IEnumerable<AccountDto>>(It.IsAny<IEnumerable<Account>>()))
+            .Returns([Map(account)]);
+
+        var result = (await _sut.ListAsync()).ToList();
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task UpdateOwnerAsync_Missing_Throws()
+    {
+        var id = Guid.NewGuid();
+        _repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Account?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            _sut.UpdateOwnerAsync(id, new UpdateAccountOwnerDto("owner")));
+    }
+
     private static AccountDto Map(Account a) =>
         new(a.Id, a.CustomerId, a.Name, a.TaxId, a.BillingAddress, a.ShippingAddress,
             a.IsActive, a.OwnerUsername, a.LastSyncedAt, a.CreatedAt, a.UpdatedAt);
