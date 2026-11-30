@@ -63,6 +63,30 @@ public class LeadsControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var lead = Sample();
+        _service.Setup(s => s.GetByIdAsync(lead.Id, It.IsAny<CancellationToken>())).ReturnsAsync(lead);
+
+        var result = await _sut.GetById(lead.Id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(lead);
+    }
+
+    [Fact]
+    public async Task Update_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateLeadDto("Title", null, null, null, null);
+        var updated = Sample();
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
     public async Task Create_Returns201()
     {
         var dto = new CreateLeadDto("Title", "owner", null, null, null, null);

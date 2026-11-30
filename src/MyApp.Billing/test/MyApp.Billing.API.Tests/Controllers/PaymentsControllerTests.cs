@@ -164,4 +164,42 @@ public class PaymentsControllerTests
         result.Should().BeOfType<ObjectResult>()
               .Which.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
     }
+
+    [Fact]
+    public async Task GetByExternalPaymentId_CacheHit_ReturnsOk()
+    {
+        var dto = BuildPaymentDto(Guid.NewGuid());
+        _cacheService.Setup(c => c.GetStateAsync<PaymentDto>("Payment-External-ext-1")).ReturnsAsync(dto);
+
+        var result = await _sut.GetByExternalPaymentId("ext-1", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(dto);
+        _paymentRepo.Verify(r => r.GetByExternalPaymentIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetByExternalPaymentId_CacheMiss_Found_ReturnsOk()
+    {
+        var payment = new Payment(Guid.NewGuid(), Guid.NewGuid(), 25m, "USD", "Card", DateTime.UtcNow, "ext-2");
+        _cacheService.Setup(c => c.GetStateAsync<PaymentDto>("Payment-External-ext-2")).ReturnsAsync((PaymentDto?)null);
+        _paymentRepo.Setup(r => r.GetByExternalPaymentIdAsync("ext-2", It.IsAny<CancellationToken>())).ReturnsAsync(payment);
+        _cacheService.Setup(c => c.SaveStateAsync("Payment-External-ext-2", It.IsAny<PaymentDto>(), It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByExternalPaymentId("ext-2", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetByExternalPaymentId_NotFound_Returns404()
+    {
+        _cacheService.Setup(c => c.GetStateAsync<PaymentDto>("Payment-External-missing")).ReturnsAsync((PaymentDto?)null);
+        _paymentRepo.Setup(r => r.GetByExternalPaymentIdAsync("missing", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Payment?)null);
+
+        var result = await _sut.GetByExternalPaymentId("missing", CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundResult>();
+    }
 }

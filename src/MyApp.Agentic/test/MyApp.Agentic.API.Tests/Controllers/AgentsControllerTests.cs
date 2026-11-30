@@ -50,4 +50,45 @@ public class AgentsControllerTests
         var result = await _sut.Create(dto, CancellationToken.None);
         result.Should().BeOfType<CreatedAtActionResult>();
     }
+
+    [Fact]
+    public async Task Update_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var providerId = Guid.NewGuid();
+        var modelId = Guid.NewGuid();
+        var dto = new UpdateAgentDto("Bot", "desc", providerId, modelId, 0.5, "prompt");
+        var updated = new AgentDto(
+            id, "Bot", "desc", providerId, "prov", modelId, "model",
+            BotType.Chat, "prompt", 0.5, 3, 2048, 1536, true, true, null, true, null);
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task Update_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateAgentDto("Bot", "desc", Guid.NewGuid(), Guid.NewGuid(), 0.5, "prompt");
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }

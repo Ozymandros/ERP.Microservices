@@ -399,6 +399,108 @@ public class OpportunityServiceTests
         repo.Verify(r => r.AddAsync(It.IsAny<Opportunity>()), Times.Once);
     }
 
+    [Fact]
+    public async Task ListAsync_ReturnsMappedDtos()
+    {
+        var (svc, repo, mapper) = CreateService();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        repo.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([opp]);
+        mapper.Setup(m => m.Map<IEnumerable<OpportunityDto>>(It.IsAny<IEnumerable<Opportunity>>()))
+            .Returns([Map(opp)]);
+
+        var result = await svc.ListAsync();
+
+        Assert.Single(result);
+        Assert.Equal("Opp", result.First().Name);
+    }
+
+    [Fact]
+    public async Task QueryAsync_ReturnsPaginatedMappedDtos()
+    {
+        var (svc, repo, mapper) = CreateService();
+        var opp = new Opportunity(Guid.NewGuid(), Guid.NewGuid(), "Opp", "owner");
+        var page = new MyApp.Shared.Domain.Pagination.PaginatedResult<Opportunity>([opp], 1, 10, 1);
+        repo.Setup(r => r.QueryAsync(It.IsAny<MyApp.Shared.Domain.Specifications.ISpecification<Opportunity>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        mapper.Setup(m => m.Map<OpportunityDto>(opp)).Returns(Map(opp));
+
+        var result = await svc.QueryAsync(Mock.Of<MyApp.Shared.Domain.Specifications.ISpecification<Opportunity>>());
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Single(result.Items);
+    }
+
+    [Fact]
+    public async Task UpdateForecastAsync_Missing_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.UpdateForecastAsync(id, new UpdateOpportunityForecastDto(0.5m, 100m, null)));
+    }
+
+    [Fact]
+    public async Task MarkLostAsync_Missing_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.MarkLostAsync(id, new MarkOpportunityLostDto("no budget")));
+    }
+
+    [Fact]
+    public async Task RemoveLineAsync_MissingOpportunity_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.RemoveLineAsync(id, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task UpdateLineAsync_MissingOpportunity_Throws()
+    {
+        var (svc, repo, _) = CreateService();
+        var id = Guid.NewGuid();
+        repo.Setup(r => r.GetByIdAsync(id, It.IsAny<CancellationToken>())).ReturnsAsync((Opportunity?)null);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            svc.UpdateLineAsync(id, Guid.NewGuid(), new UpdateOpportunityLineDto("x", 1m, 1m, 0m, null, null)));
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenPublishFails_StillReturnsDto()
+    {
+        var repo = new Mock<IOpportunityRepository>();
+        var mapper = new Mock<IMapper>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        unitOfWork.Setup(u => u.CommitAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<EntityEntryDto>());
+        var publisher = new Mock<IEventPublisher>();
+        publisher.Setup(p => p.PublishAsync(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("broker down"));
+        repo.Setup(r => r.AddAsync(It.IsAny<Opportunity>())).ReturnsAsync((Opportunity o) => o);
+        mapper.Setup(m => m.Map<OpportunityDto>(It.IsAny<Opportunity>())).Returns((Opportunity o) => Map(o));
+
+        var svc = new OpportunityService(
+            repo.Object,
+            mapper.Object,
+            Mock.Of<ILogger<OpportunityService>>(),
+            unitOfWork.Object,
+            publisher.Object,
+            Mock.Of<ISalesQuoteCreationPort>());
+
+        var result = await svc.CreateAsync(new CreateOpportunityDto(Guid.NewGuid(), "Opp", "owner", null));
+
+        Assert.Equal("Opp", result.Name);
+    }
+
     private static (OpportunityService Svc, Mock<IOpportunityRepository> Repo, Mock<IMapper> Mapper) CreateService()
     {
         var (svc, repo, mapper, _) = CreateServiceWithSales();

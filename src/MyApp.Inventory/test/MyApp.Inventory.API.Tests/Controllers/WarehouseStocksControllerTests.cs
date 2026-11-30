@@ -64,4 +64,95 @@ public class WarehouseStocksControllerTests
 
         result.Should().BeOfType<FileContentResult>();
     }
+
+    [Fact]
+    public async Task GetByProductAndWarehouse_Found_ReturnsOk()
+    {
+        var productId = Guid.NewGuid();
+        var warehouseId = Guid.NewGuid();
+        var stock = new WarehouseStockDto(Guid.NewGuid()) { ProductId = productId, WarehouseId = warehouseId, AvailableQuantity = 8 };
+        _stockService.Setup(s => s.GetByProductAndWarehouseAsync(productId, warehouseId)).ReturnsAsync(stock);
+
+        var result = await _sut.GetByProductAndWarehouse(productId, warehouseId);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(stock);
+    }
+
+    [Fact]
+    public async Task GetByProduct_ReturnsOk()
+    {
+        var productId = Guid.NewGuid();
+        var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = productId, WarehouseId = Guid.NewGuid(), AvailableQuantity = 3 } };
+        _stockService.Setup(s => s.GetByProductIdAsync(productId)).ReturnsAsync(stocks);
+
+        var result = await _sut.GetByProduct(productId);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
+    }
+
+    [Fact]
+    public async Task GetByWarehouse_ReturnsOk()
+    {
+        var warehouseId = Guid.NewGuid();
+        var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = warehouseId, AvailableQuantity = 4 } };
+        _stockService.Setup(s => s.GetByWarehouseIdAsync(warehouseId)).ReturnsAsync(stocks);
+
+        var result = await _sut.GetByWarehouse(warehouseId);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
+    }
+
+    [Fact]
+    public async Task GetProductAvailability_Found_ReturnsOk()
+    {
+        var productId = Guid.NewGuid();
+        var availability = new StockAvailabilityDto { ProductId = productId, SKU = "SKU-1", ProductName = "Widget", TotalAvailable = 10 };
+        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId)).ReturnsAsync(availability);
+
+        var result = await _sut.GetProductAvailability(productId);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(availability);
+    }
+
+    [Fact]
+    public async Task GetProductAvailability_NotFound_Returns404()
+    {
+        var productId = Guid.NewGuid();
+        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId)).ReturnsAsync((StockAvailabilityDto?)null);
+
+        var result = await _sut.GetProductAvailability(productId);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetLowStock_ReturnsOk()
+    {
+        var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 1 } };
+        _stockService.Setup(s => s.GetLowStockAsync()).ReturnsAsync(stocks);
+
+        var result = await _sut.GetLowStock();
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
+    }
+
+    [Fact]
+    public async Task ExportToXlsx_WhenServiceThrows_Returns500()
+    {
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync()).ThrowsAsync(new Exception("db down"));
+
+        var result = await _sut.ExportToXlsx();
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+    }
+
+    [Fact]
+    public async Task ExportToPdf_WhenServiceThrows_Returns500()
+    {
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync()).ThrowsAsync(new Exception("db down"));
+
+        var result = await _sut.ExportToPdf();
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+    }
 }

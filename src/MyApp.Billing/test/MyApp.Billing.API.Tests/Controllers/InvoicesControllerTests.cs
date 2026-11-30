@@ -759,4 +759,43 @@ public class InvoicesControllerTests
         // No order cache when OrderId is null
         _cacheService.Verify(c => c.RemoveStateAsync(It.Is<string>(k => k.StartsWith("invoices_order_"))), Times.Never);
     }
+
+    [Fact]
+    public async Task GetByInvoiceNumber_Found_ReturnsOk()
+    {
+        var dto = SampleInvoiceDto();
+        _cacheService.Setup(c => c.GetStateAsync<InvoiceDto>("Invoice-Number-INV-001")).ReturnsAsync((InvoiceDto?)null);
+        _invoiceService.Setup(s => s.GetInvoiceByInvoiceNumberAsync("INV-001", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+        _cacheService.Setup(c => c.SaveStateAsync("Invoice-Number-INV-001", dto, It.IsAny<TimeSpan?>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await _sut.GetByInvoiceNumber("INV-001", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(dto);
+    }
+
+    [Fact]
+    public async Task GetByInvoiceNumber_NotFound_Returns404()
+    {
+        _cacheService.Setup(c => c.GetStateAsync<InvoiceDto>("Invoice-Number-MISSING")).ReturnsAsync((InvoiceDto?)null);
+        _invoiceService.Setup(s => s.GetInvoiceByInvoiceNumberAsync("MISSING", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((InvoiceDto?)null);
+
+        var result = await _sut.GetByInvoiceNumber("MISSING", CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task GetByInvoiceNumber_CacheHit_ReturnsOk()
+    {
+        var dto = SampleInvoiceDto();
+        _cacheService.Setup(c => c.GetStateAsync<InvoiceDto>("Invoice-Number-INV-CACHED")).ReturnsAsync(dto);
+
+        var result = await _sut.GetByInvoiceNumber("INV-CACHED", CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(dto);
+        _invoiceService.Verify(s => s.GetInvoiceByInvoiceNumberAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

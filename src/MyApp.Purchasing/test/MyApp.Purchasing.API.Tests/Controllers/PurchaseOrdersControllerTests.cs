@@ -179,6 +179,19 @@ public class PurchaseOrdersControllerTests
     }
 
     [Fact]
+    public async Task GetByOrderNumber_CacheHit_Returns200()
+    {
+        var order = SampleOrder(orderNumber: "PO-CACHE");
+        _cacheService.Setup(c => c.GetStateAsync<PurchaseOrderDto>("PurchaseOrder-Code-PO-CACHE"))
+            .ReturnsAsync(order);
+
+        var result = await _sut.GetPurchaseOrderByOrderNumber("PO-CACHE");
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(order);
+        _purchaseOrderService.Verify(s => s.GetPurchaseOrderByOrderNumberAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task GetByOrderNumber_NotFound_Returns404()
     {
         _cacheService.Setup(c => c.GetStateAsync<PurchaseOrderDto>("PurchaseOrder-Code-MISSING"))
@@ -339,5 +352,142 @@ public class PurchaseOrdersControllerTests
         var result = await _sut.MatchPurchaseOrder(id, CancellationToken.None);
 
         result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(matchResult);
+    }
+
+    [Fact]
+    public async Task Search_ReturnsOk()
+    {
+        var page = new PaginatedResult<PurchaseOrderDto>(new List<PurchaseOrderDto> { SampleOrder() }, 1, 10, 1);
+        _purchaseOrderService.Setup(s => s.QueryPurchaseOrdersAsync(It.IsAny<ISpecification<PurchaseOrder>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+
+        var result = await _sut.Search(new QuerySpec());
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(page);
+    }
+
+    [Fact]
+    public async Task Search_InvalidQuery_Returns400()
+    {
+        _purchaseOrderService.Setup(s => s.QueryPurchaseOrdersAsync(It.IsAny<ISpecification<PurchaseOrder>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ArgumentException("bad filter"));
+
+        var result = await _sut.Search(new QuerySpec());
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task GetPurchaseOrdersBySupplier_ReturnsOk()
+    {
+        var supplierId = Guid.NewGuid();
+        var orders = new List<PurchaseOrderDto> { SampleOrder() };
+        _purchaseOrderService.Setup(s => s.GetPurchaseOrdersBySupplierAsync(supplierId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(orders);
+
+        var result = await _sut.GetPurchaseOrdersBySupplier(supplierId);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(orders);
+    }
+
+    [Fact]
+    public async Task UpdatePurchaseOrder_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = SampleCreateDto();
+        var updated = SampleOrder(id);
+        _purchaseOrderService.Setup(s => s.UpdatePurchaseOrderAsync(id, dto)).ReturnsAsync(updated);
+        _cacheService.Setup(c => c.RemoveStateAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.UpdatePurchaseOrder(id, dto);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task UpdatePurchaseOrderStatus_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var updated = SampleOrder(id);
+        _purchaseOrderService.Setup(s => s.UpdatePurchaseOrderStatusAsync(id, PurchaseOrderStatus.Approved))
+            .ReturnsAsync(updated);
+
+        var result = await _sut.UpdatePurchaseOrderStatus(id, "Approved");
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task UpdatePurchaseOrderStatus_InvalidStatus_Returns400()
+    {
+        var result = await _sut.UpdatePurchaseOrderStatus(Guid.NewGuid(), "Nope");
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task UpdatePurchaseOrderStatus_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        _purchaseOrderService.Setup(s => s.UpdatePurchaseOrderStatusAsync(id, PurchaseOrderStatus.Cancelled))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.UpdatePurchaseOrderStatus(id, "Cancelled");
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task ReceivePurchaseOrder_IdMismatch_Returns400()
+    {
+        var id = Guid.NewGuid();
+        var dto = new ReceivePurchaseOrderDto
+        {
+            PurchaseOrderId = Guid.NewGuid(),
+            WarehouseId = Guid.NewGuid(),
+            ReceivedDate = DateTime.UtcNow
+        };
+
+        var result = await _sut.ReceivePurchaseOrder(id, dto);
+
+        result.Result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
+    public async Task ReceivePurchaseOrder_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new ReceivePurchaseOrderDto
+        {
+            PurchaseOrderId = id,
+            WarehouseId = Guid.NewGuid(),
+            ReceivedDate = DateTime.UtcNow,
+            Lines = [new ReceivePurchaseOrderLineDto { PurchaseOrderLineId = Guid.NewGuid(), ReceivedQuantity = 1 }]
+        };
+        var received = SampleOrder(id);
+        _purchaseOrderService.Setup(s => s.ReceivePurchaseOrderAsync(dto)).ReturnsAsync(received);
+        _cacheService.Setup(c => c.RemoveStateAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.ReceivePurchaseOrder(id, dto);
+
+        result.Result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(received);
+    }
+
+    [Fact]
+    public async Task ReceivePurchaseOrder_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new ReceivePurchaseOrderDto
+        {
+            PurchaseOrderId = id,
+            WarehouseId = Guid.NewGuid(),
+            ReceivedDate = DateTime.UtcNow
+        };
+        _purchaseOrderService.Setup(s => s.ReceivePurchaseOrderAsync(dto))
+            .ThrowsAsync(new KeyNotFoundException("missing"));
+
+        var result = await _sut.ReceivePurchaseOrder(id, dto);
+
+        result.Result.Should().BeOfType<NotFoundObjectResult>();
     }
 }

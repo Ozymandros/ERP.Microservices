@@ -46,4 +46,43 @@ public class AIProvidersControllerTests
         var result = await _sut.Create(dto, CancellationToken.None);
         result.Should().BeOfType<CreatedAtActionResult>();
     }
+
+    [Fact]
+    public async Task Update_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateAIProviderDto("OpenAI", "https://api.openai.com", null);
+        var updated = new AIProviderDto(
+            id, "OpenAI", "https://api.openai.com", null, false,
+            0.7, 3, 2048, 1536, true, true, null, Domain.Agents.BotType.Chat, null);
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(updated);
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+    }
+
+    [Fact]
+    public async Task Update_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new UpdateAIProviderDto("OpenAI", "https://api.openai.com", null);
+        _service.Setup(s => s.UpdateAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.Update(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task Delete_ReturnsNoContent()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Delete(id, CancellationToken.None);
+
+        result.Should().BeOfType<NoContentResult>();
+    }
 }

@@ -63,6 +63,30 @@ public class ActivitiesControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var activity = Sample();
+        _service.Setup(s => s.GetByIdAsync(activity.Id, It.IsAny<CancellationToken>())).ReturnsAsync(activity);
+
+        var result = await _sut.GetById(activity.Id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(activity);
+    }
+
+    [Fact]
+    public async Task Complete_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        var dto = new CompleteActivityDto("done");
+        _service.Setup(s => s.CompleteAsync(id, dto, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.Complete(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
     public async Task Create_Returns201()
     {
         var dto = new CreateActivityDto("Call", "Phone", DateTimeOffset.UtcNow, "owner", null, null, null);

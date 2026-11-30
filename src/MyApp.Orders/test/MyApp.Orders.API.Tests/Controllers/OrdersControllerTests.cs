@@ -196,6 +196,44 @@ public class OrdersControllerTests
     }
 
     [Fact]
+    public async Task CreateWithReservation_ValidDto_Returns201()
+    {
+        var dto = new CreateOrderWithReservationDto
+        {
+            OrderNumber = "ORD-RSV",
+            OrderDate = DateTime.UtcNow,
+            Type = OrderType.Outbound,
+            WarehouseId = Guid.NewGuid(),
+            SourceId = Guid.NewGuid(),
+            Lines = [new CreateOrderLineDto { ProductId = Guid.NewGuid(), Quantity = 1 }]
+        };
+        var created = SampleOrder();
+        _orderService.Setup(s => s.CreateOrderWithReservationAsync(dto)).ReturnsAsync(created);
+        _cacheService.Setup(c => c.RemoveStateAsync("all_orders")).Returns(Task.CompletedTask);
+
+        var result = await _sut.CreateWithReservation(dto);
+
+        result.Should().BeOfType<CreatedAtActionResult>().Which.Value.Should().Be(created);
+        _cacheService.Verify(c => c.RemoveStateAsync("all_orders"), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateWithReservation_InvalidModel_Returns400()
+    {
+        _sut.ModelState.AddModelError("WarehouseId", "Required");
+
+        var result = await _sut.CreateWithReservation(new CreateOrderWithReservationDto
+        {
+            OrderNumber = "ORD-RSV",
+            WarehouseId = Guid.NewGuid(),
+            Lines = [new CreateOrderLineDto { ProductId = Guid.NewGuid(), Quantity = 1 }]
+        });
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+        _orderService.Verify(s => s.CreateOrderWithReservationAsync(It.IsAny<CreateOrderWithReservationDto>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Update_ValidDto_Returns204()
     {
         var id = Guid.NewGuid();

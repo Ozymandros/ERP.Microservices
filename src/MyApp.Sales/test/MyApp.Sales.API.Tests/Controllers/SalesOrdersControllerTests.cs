@@ -210,6 +210,40 @@ public class SalesOrdersControllerTests
     }
 
     [Fact]
+    public async Task Update_ValidDto_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = SampleCreateDto();
+        var updated = SampleOrder(id);
+        _salesOrderService.Setup(s => s.UpdateSalesOrderAsync(id, dto)).ReturnsAsync(updated);
+        _cacheService.Setup(c => c.RemoveStateAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.Update(id, dto);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(updated);
+        _cacheService.Verify(c => c.RemoveStateAsync("SalesOrder-" + id), Times.Once);
+        _cacheService.Verify(c => c.RemoveStateAsync("all_sales_orders"), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateReturn_Valid_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var dto = new CreateSalesReturnDto
+        {
+            WarehouseId = Guid.NewGuid(),
+            Lines = [new CreateSalesReturnLineDto(Guid.NewGuid(), 1)]
+        };
+        var returned = SampleOrder();
+        _salesOrderService.Setup(s => s.CreateReturnAsync(id, dto, It.IsAny<CancellationToken>())).ReturnsAsync(returned);
+        _cacheService.Setup(c => c.RemoveStateAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
+
+        var result = await _sut.CreateReturn(id, dto, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(returned);
+    }
+
+    [Fact]
     public async Task Delete_ValidId_Returns204()
     {
         var id = Guid.NewGuid();

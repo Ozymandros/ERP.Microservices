@@ -60,6 +60,41 @@ public class ResourcesControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var resource = new ResourceDto(Guid.NewGuid()) { ResourceNo = "R1", Name = "Consultant" };
+        _service.Setup(s => s.GetByIdAsync(resource.Id, It.IsAny<CancellationToken>())).ReturnsAsync(resource);
+
+        var result = await _sut.GetById(resource.Id);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(resource);
+    }
+
+    [Fact]
+    public async Task GetAll_CacheHit_ReturnsCached()
+    {
+        var cached = new List<ResourceDto> { new(Guid.NewGuid()) { ResourceNo = "R1", Name = "Cached" } };
+        _cache.Setup(c => c.GetStateAsync<List<ResourceDto>>("all_project_resources")).ReturnsAsync(cached);
+
+        var result = await _sut.GetAll(new QuerySpec());
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(cached);
+        _service.Verify(s => s.ListAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Delete_NotFound_Returns404()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.DeleteAsync(id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new MyApp.Shared.Domain.Exceptions.NotFoundException("Resource", id));
+
+        var result = await _sut.Delete(id);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
     public async Task Create_ReturnsCreated()
     {
         var dto = new CreateUpdateResourceDto { ResourceNo = "R1", Name = "Consultant", BaseUnitOfMeasure = "HOUR" };
