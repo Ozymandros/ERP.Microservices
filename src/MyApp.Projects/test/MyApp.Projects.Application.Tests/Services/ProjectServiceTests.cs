@@ -77,6 +77,41 @@ public class ProjectServiceTests
     }
 
     [Fact]
+    public async Task ListAsync_ReturnsMappedProjects()
+    {
+        var project = new Project(Guid.NewGuid()) { ProjectNumber = "PRJ-2", Description = "List" };
+        _projects.Setup(r => r.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([project]);
+        _mapper.Setup(m => m.Map<List<ProjectDto>>(It.IsAny<IEnumerable<Project>>()))
+            .Returns([new ProjectDto(project.Id) { ProjectNumber = project.ProjectNumber, Description = project.Description }]);
+
+        var result = await _sut.ListAsync();
+
+        result.Should().ContainSingle(p => p.ProjectNumber == "PRJ-2");
+    }
+
+    [Fact]
+    public async Task GetByNumberAsync_Existing_ReturnsMappedDto()
+    {
+        var project = new Project(Guid.NewGuid()) { ProjectNumber = "PRJ-99", Description = "By number" };
+        _projects.Setup(r => r.GetByNumberAsync("PRJ-99", It.IsAny<CancellationToken>())).ReturnsAsync(project);
+
+        var result = await _sut.GetByNumberAsync("PRJ-99");
+
+        result.Should().NotBeNull();
+        result!.ProjectNumber.Should().Be("PRJ-99");
+    }
+
+    [Fact]
+    public async Task GetByNumberAsync_Missing_ReturnsNull()
+    {
+        _projects.Setup(r => r.GetByNumberAsync("MISSING", It.IsAny<CancellationToken>())).ReturnsAsync((Project?)null);
+
+        var result = await _sut.GetByNumberAsync("MISSING");
+
+        result.Should().BeNull();
+    }
+
+    [Fact]
     public async Task QueryAsync_ReturnsPaginatedMappedDtos()
     {
         var project = new Project(Guid.NewGuid()) { ProjectNumber = "PRJ-2" };

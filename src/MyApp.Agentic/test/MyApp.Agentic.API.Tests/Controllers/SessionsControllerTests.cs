@@ -83,6 +83,47 @@ public class SessionsControllerTests
     }
 
     [Fact]
+    public async Task GetSessionMessages_Found_ReturnsOk()
+    {
+        var id = Guid.NewGuid();
+        var agentId = Guid.NewGuid();
+        var details = new SessionDetailsResponse(
+            id, agentId, "Bot", Domain.Agents.BotType.Chat, "user-1", "sess",
+            DateTime.UtcNow, null, Domain.Sessions.SessionStatus.Active,
+            [new SessionMessageDto(Guid.NewGuid(), "user", "hi", DateTime.UtcNow)]);
+        _service.Setup(s => s.GetSessionAsync(id, "user-1", It.IsAny<CancellationToken>())).ReturnsAsync(details);
+
+        var result = await _sut.GetSessionMessages(id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(details);
+    }
+
+    [Fact]
+    public async Task EndSession_InvalidOperation_Returns404()
+    {
+        var id = Guid.NewGuid();
+        _service.Setup(s => s.EndSessionAsync(id, "user-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var result = await _sut.EndSession(id, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task SendMessage_UnexpectedError_Returns500()
+    {
+        var id = Guid.NewGuid();
+        var request = new SendMessageRequest("hello", null);
+        _service.Setup(s => s.SendMessageAsync(id, request, "user-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("boom"));
+
+        var result = await _sut.SendMessage(id, request, CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+    }
+
+    [Fact]
     public async Task SendMessage_ReturnsOk()
     {
         var id = Guid.NewGuid();

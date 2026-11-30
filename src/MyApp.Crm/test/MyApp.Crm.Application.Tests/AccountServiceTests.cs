@@ -163,6 +163,34 @@ public class AccountServiceTests
             _sut.UpdateOwnerAsync(id, new UpdateAccountOwnerDto("owner")));
     }
 
+    [Fact]
+    public async Task QueryAsync_ReturnsPaginatedMappedDtos()
+    {
+        var account = new Account(Guid.NewGuid(), Guid.NewGuid(), "Acme");
+        var page = new MyApp.Shared.Domain.Pagination.PaginatedResult<Account>([account], 1, 10, 1);
+        _repo.Setup(r => r.QueryAsync(It.IsAny<MyApp.Shared.Domain.Specifications.ISpecification<Account>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(page);
+        _mapper.Setup(m => m.Map<AccountDto>(account)).Returns(Map(account));
+
+        var result = await _sut.QueryAsync(new MyApp.Shared.Domain.Pagination.QuerySpec(1, 10));
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Single(result.Items);
+    }
+
+    [Fact]
+    public async Task GetByTaxIdAsync_Existing_ReturnsMapped()
+    {
+        var account = new Account(Guid.NewGuid(), Guid.NewGuid(), "Acme");
+        _repo.Setup(r => r.GetByTaxIdAsync("TAX-1", It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        _mapper.Setup(m => m.Map<AccountDto>(account)).Returns(Map(account));
+
+        var result = await _sut.GetByTaxIdAsync("TAX-1");
+
+        Assert.NotNull(result);
+        Assert.Equal("Acme", result!.Name);
+    }
+
     private static AccountDto Map(Account a) =>
         new(a.Id, a.CustomerId, a.Name, a.TaxId, a.BillingAddress, a.ShippingAddress,
             a.IsActive, a.OwnerUsername, a.LastSyncedAt, a.CreatedAt, a.UpdatedAt);

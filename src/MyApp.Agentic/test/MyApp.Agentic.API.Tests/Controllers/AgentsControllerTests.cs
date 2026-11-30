@@ -38,6 +38,41 @@ public class AgentsControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var providerId = Guid.NewGuid();
+        var modelId = Guid.NewGuid();
+        var agent = new AgentDto(
+            Guid.NewGuid(), "Bot", "desc", providerId, "prov", modelId, "model",
+            BotType.Chat, "prompt", 0.7, 3, 2048, 1536, true, true, null, true, null);
+        _service.Setup(s => s.GetByIdAsync(agent.Id, It.IsAny<CancellationToken>())).ReturnsAsync(agent);
+
+        var result = await _sut.GetById(agent.Id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(agent);
+    }
+
+    [Fact]
+    public async Task GetAll_ServiceThrows_Returns500()
+    {
+        _service.Setup(s => s.ListAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new Exception("boom"));
+
+        var result = await _sut.GetAll(CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+    }
+
+    [Fact]
+    public async Task Create_InvalidModel_Returns400()
+    {
+        _sut.ModelState.AddModelError("Name", "Required");
+
+        var result = await _sut.Create(new CreateAgentDto("Bot", "desc", Guid.NewGuid(), Guid.NewGuid(), 0.7, "prompt", null), CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Fact]
     public async Task Create_Returns201()
     {
         var providerId = Guid.NewGuid();

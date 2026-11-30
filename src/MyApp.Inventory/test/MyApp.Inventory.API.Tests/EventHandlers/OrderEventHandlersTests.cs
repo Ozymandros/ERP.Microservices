@@ -142,4 +142,103 @@ public class OrderEventHandlersTests
             p => p.PublishAsync(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
+
+    [Fact]
+    public async Task OnOrderCreatedAsync_Inbound_WhenStockMissing_CreatesStockRow()
+    {
+        var warehouseId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var @event = new OrderCreatedEvent(
+            Guid.NewGuid(),
+            "OP-NEW",
+            OrderTypes.Inbound,
+            warehouseId,
+            [new OrderLineEvent(productId, 7)]);
+
+        _warehouseStockRepository
+            .Setup(r => r.GetByProductAndWarehouseAsync(productId, warehouseId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((WarehouseStock?)null);
+        _warehouseStockRepository
+            .Setup(r => r.AddAsync(It.IsAny<WarehouseStock>()))
+            .ReturnsAsync((WarehouseStock s) => s);
+
+        var result = await _sut.OnOrderCreatedAsync(@event);
+
+        result.Should().BeOfType<OkResult>();
+        _warehouseStockRepository.Verify(r => r.AddAsync(It.Is<WarehouseStock>(s =>
+            s.ProductId == productId && s.WarehouseId == warehouseId)), Times.Once);
+        _warehouseStockRepository.Verify(r => r.UpdateAsync(It.Is<WarehouseStock>(s => s.OnOrderQuantity == 7)), Times.Once);
+    }
+
+    [Fact]
+    public async Task OnOrderFulfilledAsync_Outbound_DecrementsReservedAndPublishes()
+    {
+        var warehouseId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var @event = new OrderFulfilledEvent(
+            Guid.NewGuid(),
+            "OP-OUT",
+            OrderTypes.Outbound,
+            warehouseId,
+            DateTime.UtcNow,
+            null,
+            null,
+            [new OrderLineEvent(productId, 2)]);
+
+        var stock = new WarehouseStock(Guid.NewGuid())
+        {
+            ProductId = productId,
+            WarehouseId = warehouseId,
+            AvailableQuantity = 10,
+            ReservedQuantity = 2
+        };
+
+        _warehouseStockRepository
+            .Setup(r => r.GetByProductAndWarehouseAsync(productId, warehouseId, default))
+            .ReturnsAsync(stock);
+
+        var result = await _sut.OnOrderFulfilledAsync(@event);
+
+        result.Should().BeOfType<OkResult>();
+        stock.ReservedQuantity.Should().Be(0);
+        _transactionRepository.Verify(r => r.AddAsync(It.Is<InventoryTransaction>(t =>
+            t.TransactionType == TransactionType.Outbound && t.QuantityChange == -2)), Times.Once);
+        _eventPublisher.Verify(
+            p => p.PublishAsync(
+                MessagingConstants.Topics.InventoryStockUpdated,
+                It.IsAny<StockUpdatedEvent>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task OnOrderFulfilledAsync_Inbound_WhenStockMissing_CreatesStockAndIncrementsAvailable()
+    {
+        var warehouseId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var @event = new OrderFulfilledEvent(
+            Guid.NewGuid(),
+            "OP-IN-NEW",
+            OrderTypes.Inbound,
+            warehouseId,
+            DateTime.UtcNow,
+            null,
+            null,
+            [new OrderLineEvent(productId, 5)]);
+
+        _warehouseStockRepository
+            .Setup(r => r.GetByProductAndWarehouseAsync(productId, warehouseId, default))
+            .ReturnsAsync((WarehouseStock?)null);
+        _warehouseStockRepository
+            .Setup(r => r.AddAsync(It.IsAny<WarehouseStock>()))
+            .ReturnsAsync((WarehouseStock s) => s);
+
+        var result = await _sut.OnOrderFulfilledAsync(@event);
+
+        result.Should().BeOfType<OkResult>();
+        _warehouseStockRepository.Verify(r => r.AddAsync(It.Is<WarehouseStock>(s =>
+            s.ProductId == productId && s.WarehouseId == warehouseId)), Times.Once);
+        _warehouseStockRepository.Verify(r => r.UpdateAsync(It.Is<WarehouseStock>(s => s.AvailableQuantity == 5)), Times.Once);
+        _transactionRepository.Verify(r => r.AddAsync(It.IsAny<InventoryTransaction>()), Times.Once);
+    }
 }

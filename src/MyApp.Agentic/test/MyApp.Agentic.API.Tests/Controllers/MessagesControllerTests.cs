@@ -46,4 +46,28 @@ public class MessagesControllerTests
         var result = await _sut.ProcessMessage(new ProcessAgentMessageRequest(Guid.Empty, "", null), CancellationToken.None);
         result.Should().BeOfType<BadRequestObjectResult>();
     }
+
+    [Fact]
+    public async Task ProcessMessage_InvalidOperation_Returns404()
+    {
+        var request = new ProcessAgentMessageRequest(Guid.NewGuid(), "hi", null);
+        _service.Setup(s => s.ProcessMessageAsync(request, "user-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("agent missing"));
+
+        var result = await _sut.ProcessMessage(request, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Fact]
+    public async Task ProcessMessage_UnexpectedError_Returns500()
+    {
+        var request = new ProcessAgentMessageRequest(Guid.NewGuid(), "hi", null);
+        _service.Setup(s => s.ProcessMessageAsync(request, "user-1", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("boom"));
+
+        var result = await _sut.ProcessMessage(request, CancellationToken.None);
+
+        result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
+    }
 }

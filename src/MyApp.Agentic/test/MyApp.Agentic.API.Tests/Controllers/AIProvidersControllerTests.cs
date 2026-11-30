@@ -36,6 +36,19 @@ public class AIProvidersControllerTests
     }
 
     [Fact]
+    public async Task GetById_Found_ReturnsOk()
+    {
+        var provider = new AIProviderDto(
+            Guid.NewGuid(), "OpenAI", "https://api.openai.com", null, false,
+            0.7, 3, 2048, 1536, true, true, null, Domain.Agents.BotType.Chat, null);
+        _service.Setup(s => s.GetByIdAsync(provider.Id, It.IsAny<CancellationToken>())).ReturnsAsync(provider);
+
+        var result = await _sut.GetById(provider.Id, CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(provider);
+    }
+
+    [Fact]
     public async Task Create_Returns201()
     {
         var dto = new CreateAIProviderDto("OpenAI", "https://api.openai.com", null);
