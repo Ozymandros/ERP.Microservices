@@ -10,7 +10,8 @@ resources:
   - stage-dev-secrets.yaml
 
 patches:
-  - path: patch-monitoring-resources.yaml
+  - path: patch-prometheus-resources.yaml
+  - path: patch-grafana-resources.yaml
 
 images:
   - name: ghcr.io/replace-org/replace-repo/myapp-auth-service

@@ -96,7 +96,7 @@ Cluster provisioning stays in `deploy/aws/tofu` and `deploy/oci/tofu`. Monitorin
 
 Create `aspire-secrets` and `grafana-secrets` in `myapp-platform` before platform apply (manual secrets or External Secrets on prod overlays).
 
-**Sizing:** Prometheus, Grafana, and the collector add roughly 500Mi–1Gi RAM beyond app workloads. Free-Tier EKS (`t3.small`) may need [`deploy/k8s/overlays/minikube/patch-monitoring-resources.yaml`](../../deploy/k8s/overlays/minikube/patch-monitoring-resources.yaml) as a reference for smaller requests, or larger node types.
+**Sizing:** Prometheus, Grafana, and the collector add roughly 500Mi–1Gi RAM beyond app workloads. Free-Tier EKS (`t3.small`) may need [`deploy/k8s/overlays/minikube/patch-prometheus-resources.yaml`](../../deploy/k8s/overlays/minikube/patch-prometheus-resources.yaml) / [`patch-grafana-resources.yaml`](../../deploy/k8s/overlays/minikube/patch-grafana-resources.yaml) as a reference for smaller requests, or larger node types.
 
 ## Troubleshooting
 

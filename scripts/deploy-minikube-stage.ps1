@@ -24,6 +24,7 @@ param(
     [string] $Profile = 'Full',
 
     [switch] $Teardown,
+    [switch] $ResetSqlData,
     [switch] $SkipMinikubeStart,
     [switch] $SkipHelm,
     [switch] $SkipBuild,
@@ -782,6 +783,20 @@ if (-not $SkipApply) {
     kubectl delete job sql-bootstrap-databases -n myapp-apps --ignore-not-found 2>$null | Out-Null
     kubectl apply -k (Join-Path $RepoRoot 'deploy/k8s/overlays/minikube/sql')
     if ($LASTEXITCODE -ne 0) { throw 'sql apply failed' }
+
+    # Redis reads requirepass from env at process start. If stage secrets change,
+    # Dapr (which reads Secret live) gets WRONGPASS until Redis is restarted.
+    Write-Title 'Restart Redis to pick up current redis-secrets'
+    $redisExists = Invoke-KubectlQuiet -KubectlArgs @(
+        'get', 'deploy', 'redis-master', '-n', 'myapp-platform', '-o', 'name'
+    )
+    if ($redisExists) {
+        kubectl rollout restart deployment/redis-master -n myapp-platform
+        if ($LASTEXITCODE -ne 0) { throw 'redis-master restart failed' }
+        kubectl rollout status deployment/redis-master -n myapp-platform --timeout=180s
+        if ($LASTEXITCODE -ne 0) { throw 'redis-master not ready after restart' }
+        Write-Ok 'redis-master restarted with current secrets'
+    }
 
     if (-not $SkipWait) {
         Wait-SqlReady
