@@ -99,6 +99,20 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  name: projects-service
+  namespace: myapp-apps
+spec:
+  template:
+    spec:
+      containers:
+        - name: projects-service
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: "Production"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
   name: gateway
   namespace: myapp-apps
 spec:

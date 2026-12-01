@@ -52,6 +52,7 @@ spec:
               IF DB_ID('PurchasingDb') IS NULL CREATE DATABASE [PurchasingDb];
               IF DB_ID('SalesDb') IS NULL CREATE DATABASE [SalesDb];
               IF DB_ID('CrmDb') IS NULL CREATE DATABASE [CrmDb];
+              IF DB_ID('ProjectsDb') IS NULL CREATE DATABASE [ProjectsDb];
               "
 
               echo "Creating/updating sqladmin login for connection-string parity..."
@@ -74,7 +75,7 @@ spec:
               "$SQLCMD_BIN" -S sqlserver,1433 -U sa -P "$SA_PASSWORD" -i "$LOGIN_SQL"
               rm -f "$LOGIN_SQL"
 
-              for db in AuthDb BillingDb InventoryDb OrdersDb PurchasingDb SalesDb CrmDb; do
+              for db in AuthDb BillingDb InventoryDb OrdersDb PurchasingDb SalesDb CrmDb ProjectsDb; do
                 "$SQLCMD_BIN" -S sqlserver,1433 -U sa -P "$SA_PASSWORD" -Q "
                 USE [$db];
                 IF NOT EXISTS (SELECT name FROM sys.database_principals WHERE name = 'sqladmin')

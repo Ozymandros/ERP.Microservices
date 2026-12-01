@@ -51,7 +51,7 @@ $DaprComponentsDir = Join-Path $RepoRoot 'deploy/k8s/base/dapr/components'
 
 $K8sServicesFull = @(
     'auth-service', 'billing-service', 'inventory-service', 'orders-service',
-    'purchasing-service', 'sales-service', 'crm-service', 'gateway'
+    'purchasing-service', 'sales-service', 'crm-service', 'projects-service', 'gateway'
 )
 $K8sServicesCore = @('auth-service', 'gateway')
 
@@ -63,6 +63,7 @@ $ServiceDockerfiles = @{
     'purchasing-service'= 'src/MyApp.Purchasing/MyApp.Purchasing.API/Dockerfile'
     'sales-service'     = 'src/MyApp.Sales/MyApp.Sales.API/Dockerfile'
     'crm-service'       = 'src/MyApp.Crm/MyApp.Crm.API/Dockerfile'
+    'projects-service'  = 'src/MyApp.Projects/MyApp.Projects.API/Dockerfile'
     'gateway'           = 'src/ErpApiGateway/Dockerfile'
 }
 
@@ -497,6 +498,7 @@ function Ensure-StageDevSecrets {
     $sqlPurchasing = New-SqlConnectionString 'PurchasingDb'
     $sqlSales = New-SqlConnectionString 'SalesDb'
     $sqlCrm = New-SqlConnectionString 'CrmDb'
+    $sqlProjects = New-SqlConnectionString 'ProjectsDb'
 
     $yaml = @"
 # DEV/STAGE ONLY — auto-generated for local Minikube smoke tests.
@@ -567,6 +569,7 @@ stringData:
   sql-connection-purchasingdb: "$sqlPurchasing"
   sql-connection-salesdb: "$sqlSales"
   sql-connection-crmdb: "$sqlCrm"
+  sql-connection-projectsdb: "$sqlProjects"
 "@
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding $false

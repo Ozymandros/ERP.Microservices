@@ -38,6 +38,8 @@ spec:
         actions: ["invoke/*"]
       - appId: crm-service
         actions: ["invoke/*"]
+      - appId: projects-service
+        actions: ["invoke/*"]
   secrets:
     scopes:
       - storeName: local-secrets

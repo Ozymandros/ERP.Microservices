@@ -35,6 +35,9 @@ images:
   - name: ghcr.io/replace-org/replace-repo/myapp-crm-service
     newName: myapp-crm-service
     newTag: minikube-stage
+  - name: ghcr.io/replace-org/replace-repo/myapp-projects-service
+    newName: myapp-projects-service
+    newTag: minikube-stage
   - name: ghcr.io/replace-org/replace-repo/myapp-gateway
     newName: myapp-gateway
     newTag: minikube-stage
