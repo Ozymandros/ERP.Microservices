@@ -283,6 +283,8 @@ jobs:
         run: |
           set -euo pipefail
           kubectl apply --dry-run=client -k deploy/oci/k8s/platform
+          # Shared monitoring stack (Prometheus / Grafana / otel-collector / Aspire)
+          kubectl apply --dry-run=client -k deploy/k8s/base/platform
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/dapr-config.yaml
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/statestore.yaml
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/pubsub.yaml
@@ -293,12 +295,20 @@ jobs:
             kubectl apply --dry-run=client -k deploy/oci/k8s/apps
           fi
 
+      - name: Install cluster metrics exporters
+        if: ${{ github.event.inputs.apply_mode == 'apply' }}
+        uses: ./.github/actions/install-cluster-metrics-exporters
+        with:
+          namespace: myapp-platform
+
       - name: Apply manifests
         if: ${{ github.event.inputs.apply_mode == 'apply' }}
         shell: bash
         run: |
           set -euo pipefail
           kubectl apply -k deploy/oci/k8s/platform
+          # Shared monitoring stack (Prometheus / Grafana / otel-collector / Aspire)
+          kubectl apply -k deploy/k8s/base/platform
           kubectl apply -f deploy/oci/k8s/dapr/components/dapr-config.yaml
           kubectl apply -f deploy/oci/k8s/dapr/components/statestore.yaml
           kubectl apply -f deploy/oci/k8s/dapr/components/pubsub.yaml
@@ -316,3 +326,5 @@ jobs:
           set -euo pipefail
           kubectl get pods -A
           kubectl get ingress -A
+          kubectl get svc -n myapp-platform kube-state-metrics node-exporter prometheus grafana otel-collector
+

@@ -420,6 +420,12 @@ jobs:
           kubectl apply --dry-run=client -f deploy/k8s/base/dapr/components/statestore.yaml
           kubectl apply --dry-run=client -f deploy/k8s/base/dapr/components/pubsub.yaml
 
+      - name: Install cluster metrics exporters
+        if: ${{ github.event.inputs.apply_mode == 'apply' }}
+        uses: ./.github/actions/install-cluster-metrics-exporters
+        with:
+          namespace: myapp-platform
+
       - name: Apply manifests
         if: ${{ github.event.inputs.apply_mode == 'apply' }}
         shell: bash
@@ -438,3 +444,5 @@ jobs:
           set -euo pipefail
           kubectl get pods -A
           kubectl get ingress -A
+          kubectl get svc -n myapp-platform kube-state-metrics node-exporter prometheus grafana otel-collector
+

@@ -109,7 +109,15 @@ Grafana provisions under folder **ERP**:
 
 ## AWS / OCI (OpenTofu)
 
-Cluster provisioning stays in `deploy/aws/tofu` and `deploy/oci/tofu`. Monitoring manifests come from shared k8s overlays; install the two exporter Helm charts on the cluster (same fullnameOverride values) before or with platform apply.
+Cluster provisioning stays in `deploy/aws/tofu` and `deploy/oci/tofu`. Monitoring manifests come from shared `deploy/k8s/base/platform`.
+
+Cluster exporters are installed by:
+
+- Minikube: `scripts/deploy-minikube-stage.ps1`
+- CI: `.github/actions/install-cluster-metrics-exporters` (used by `deploy-aws-k8s.yml` and `deploy-oci-k8s.yml` on `apply`)
+- Manual: `./scripts/install-cluster-metrics-exporters.sh myapp-platform`
+
+OCI CI also applies `deploy/k8s/base/platform` (in addition to `deploy/oci/k8s/platform`) so Prometheus/Grafana/otel match AWS.
 
 Create `aspire-secrets` and `grafana-secrets` in `myapp-platform` before platform apply (manual secrets or External Secrets on prod overlays).
 
