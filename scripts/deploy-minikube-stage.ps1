@@ -736,6 +736,7 @@ if (-not $SkipHelm) {
     helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx 2>$null | Out-Null
     helm repo add jetstack https://charts.jetstack.io 2>$null | Out-Null
     helm repo add dapr https://dapr.github.io/helm-charts/ 2>$null | Out-Null
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts 2>$null | Out-Null
     helm repo update | Out-Null
 
     Install-HelmRelease -Release 'ingress-nginx' -Chart 'ingress-nginx/ingress-nginx' -Namespace 'ingress-nginx' -Set @(
@@ -747,6 +748,14 @@ if (-not $SkipHelm) {
     )
 
     Install-HelmRelease -Release 'dapr' -Chart 'dapr/dapr' -Namespace 'dapr-system'
+
+    # Cluster metrics exporters scraped by deploy/k8s/base/platform/prometheus.yaml
+    Install-HelmRelease -Release 'kube-state-metrics' -Chart 'prometheus-community/kube-state-metrics' -Namespace 'myapp-platform' -Set @(
+        'fullnameOverride=kube-state-metrics'
+    )
+    Install-HelmRelease -Release 'node-exporter' -Chart 'prometheus-community/prometheus-node-exporter' -Namespace 'myapp-platform' -Set @(
+        'fullnameOverride=node-exporter'
+    )
     Write-Ok 'Helm releases ready'
 }
 
@@ -787,9 +796,9 @@ if (-not $SkipApply) {
     kubectl apply -k (Join-Path $RepoRoot 'deploy/k8s/overlays/minikube/sql')
     if ($LASTEXITCODE -ne 0) { throw 'sql apply failed' }
 
-    # Redis reads requirepass from env at process start. If stage secrets change,
-    # Dapr (which reads Secret live) gets WRONGPASS until Redis is restarted.
-    Write-Title 'Restart Redis to pick up current redis-secrets'
+    # Secret env vars are only injected at container start. Restart secret consumers
+    # after apply so Redis auth, Aspire OTLP API key, and collector headers stay in sync.
+    Write-Title 'Restart secret-backed platform workloads'
     $redisExists = Invoke-KubectlQuiet -KubectlArgs @(
         'get', 'deploy', 'redis-master', '-n', 'myapp-platform', '-o', 'name'
     )
@@ -799,6 +808,18 @@ if (-not $SkipApply) {
         kubectl rollout status deployment/redis-master -n myapp-platform --timeout=180s
         if ($LASTEXITCODE -ne 0) { throw 'redis-master not ready after restart' }
         Write-Ok 'redis-master restarted with current secrets'
+    }
+    foreach ($deploy in @('aspire-dashboard', 'otel-collector')) {
+        $exists = Invoke-KubectlQuiet -KubectlArgs @(
+            'get', 'deploy', $deploy, '-n', 'myapp-platform', '-o', 'name'
+        )
+        if ($exists) {
+            kubectl rollout restart "deployment/$deploy" -n myapp-platform
+            if ($LASTEXITCODE -ne 0) { throw "$deploy restart failed" }
+            kubectl rollout status "deployment/$deploy" -n myapp-platform --timeout=180s
+            if ($LASTEXITCODE -ne 0) { throw "$deploy not ready after restart" }
+            Write-Ok "$deploy restarted with current aspire-secrets"
+        }
     }
 
     if (-not $SkipWait) {

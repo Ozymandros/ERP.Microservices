@@ -85,6 +85,8 @@ spec:
             items:
               - key: erp-aspnet-otel.json
                 path: erp-aspnet-otel.json
+              - key: erp-cluster.json
+                path: erp-cluster.json
 ---
 apiVersion: v1
 kind: Service
