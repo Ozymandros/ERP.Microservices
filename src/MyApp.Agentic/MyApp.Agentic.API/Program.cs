@@ -121,7 +121,7 @@ using (var scope = app.Services.CreateScope())
     AgentToolRegistration.RegisterErpTools(scope.ServiceProvider, toolRegistry);
 }
 
-app.Run();
+await app.RunAsync();
 
 static string LoadSkillInstructions(string path)
 {

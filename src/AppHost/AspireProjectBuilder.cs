@@ -134,7 +134,7 @@ public class AspireProjectBuilder
             .WithEnvironment("OTEL_SERVICE_NAME", serviceName)
             .PublishAsDockerFile();
 
-        var database = hasDatabase ? _sqlServer?.AddDatabase(dbName) : null;
+        IResourceBuilder<IResourceWithConnectionString>? database = hasDatabase ? isDeployment ? _sqlAzureServer?.AddDatabase(dbName) : _sqlServer?.AddDatabase(dbName) : null;
         if (database is not null)
         {
             project = project.WaitFor(database);

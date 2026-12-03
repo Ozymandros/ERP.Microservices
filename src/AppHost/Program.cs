@@ -79,35 +79,35 @@ var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "MyApp.Auth";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "MyApp.All";
 
 // Add projects - ports auto-increment
-var authService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Auth_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var authService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Auth_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: AuthDB, auth-service, ports 6001, 3501, 46001, 9091
 
-var billingService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Billing_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var billingService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Billing_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: BillingDB, billing-service, ports 6002, 3502, 45002, 9092
 
-var crmService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Crm_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var crmService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Crm_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: CrmDB, crm-service, ports 6003, 3503, 45003, 9093
 
-var inventoryService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Inventory_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var inventoryService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Inventory_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: InventoryDB, inventory-service, ports 6004, 3504, 45004, 9094
 
-var ordersService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Orders_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var ordersService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Orders_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: OrderDB, orders-service, ports 6005, 3505, 45005, 9095
 
-var purchasingService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Purchasing_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var purchasingService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Purchasing_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: PurchasingDB, purchasing-service, ports 6006, 3506, 45006, 9096
 
-var salesService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Sales_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var salesService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Sales_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: SalesDB, sales-service, ports 6007, 3507, 45007, 9097
 
-var agenticService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Agentic_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore, hasDatabase: true);
+var agenticService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Agentic_API>(redis, origin, applicationInsights, pubSub, stateStore, hasDatabase: true);
 // Creates: agentic-service (no DB), ports 6008, 3508, 45008, 9098
 
-var auditService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Audit_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore, hasDatabase: true);
+var auditService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Audit_API>(redis, origin, applicationInsights, pubSub, stateStore, hasDatabase: true);
 // Creates: audit-service (no DB), ports 6009, 3509, 45009, 9099
 
 // Registered last so the ports of the existing services do not shift.
-var projectsService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Projects_API>(redis, origin, isDeployment, applicationInsights, pubSub, stateStore);
+var projectsService = projectBuilder.AddDotNetApiProject<Projects.MyApp_Projects_API>(redis, origin, applicationInsights, pubSub, stateStore);
 // Creates: ProjectsDB, projects-service, ports 6010, 3510, 45010, 9100
 
 // Local Development: Reverse Proxy (YARP)
@@ -174,7 +174,7 @@ if (applicationInsights is not null)
 
 try
 {
-    builder.Build().Run();
+    await builder.Build().RunAsync();
 }
 catch (AggregateException ex)
 {

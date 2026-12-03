@@ -1,5 +1,6 @@
 using Dapr.Client;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -345,9 +346,9 @@ public class ServiceInvoker : IServiceInvoker
     /// <summary>
     /// Copies the inbound request's Bearer token onto the outbound Dapr invoke request when present.
     /// </summary>
-    private void ApplyCallerAuthorization(HttpRequestMessage request)
+    private void ApplyCallerAuthorization(HttpRequestMessage request, [FromHeader(Name = "Authorization")] string authHeader)
     {
-        if (_httpContextAccessor.HttpContext?.Request.Headers.TryGetValue("Authorization", out var authHeader) is not true)
+        if (string.IsNullOrEmpty(authHeader))
             return;
 
         var token = BearerTokenHelper.ExtractToken(authHeader);

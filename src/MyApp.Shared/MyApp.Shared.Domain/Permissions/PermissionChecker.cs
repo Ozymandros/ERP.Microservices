@@ -3,6 +3,7 @@ using MyApp.Shared.Domain.Messaging;
 using MyApp.Shared.Domain.Constants;
 using MyApp.Shared.Domain.Authentication;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Mvc;
 
 namespace MyApp.Shared.Domain.Permissions;
 
@@ -34,8 +35,9 @@ public class PermissionChecker : IPermissionChecker
     /// <param name="userId">The user Id.</param>
     /// <param name="module">The module.</param>
     /// <param name="action">The action.</param>
+    /// <param name="authHeader">The authorization header.</param>
     /// <returns>A task that represents the asynchronous operation. The task result contains <c>true</c> if successful; otherwise, <c>false</c>.</returns>
-    public async Task<bool> HasPermissionAsync(Guid userId, string module, string action)
+    public async Task<bool> HasPermissionAsync(Guid userId, string module, string action, [FromHeader(Name = "Authorization")] string authHeader)
     {
         var query = new Dictionary<string, string?>
         {
@@ -52,7 +54,7 @@ public class PermissionChecker : IPermissionChecker
             null,
             query);
 
-        AttachBearerToken(request);
+        AttachBearerToken(request, authHeader);
 
         // 3. Make the call via Dapr
         try
@@ -72,7 +74,7 @@ public class PermissionChecker : IPermissionChecker
     /// <param name="module">The module.</param>
     /// <param name="action">The action.</param>
     /// <returns>A task that represents the asynchronous operation. The task result contains <c>true</c> if successful; otherwise, <c>false</c>.</returns>
-    public async Task<bool> HasPermissionAsync(string module, string action)
+    public async Task<bool> HasPermissionAsync(string module, string action, [FromHeader(Name = "Authorization")] string authHeader)
     {
         if (string.IsNullOrEmpty(module))
             throw new ArgumentException($"'{nameof(module)}' cannot be null or empty.", nameof(module));
@@ -81,7 +83,7 @@ public class PermissionChecker : IPermissionChecker
 
         var userId = GetUserIdFromHttpContext();
         if (userId.HasValue)
-            return await HasPermissionAsync(userId.Value, module, action);
+            return await HasPermissionAsync(userId.Value, module, action, authHeader);
 
         var query = new Dictionary<string, string?>
         {
@@ -111,9 +113,9 @@ public class PermissionChecker : IPermissionChecker
         }
     }
 
-    private void AttachBearerToken(HttpRequestMessage request)
+    private void AttachBearerToken(HttpRequestMessage request, [FromHeader(Name = "Authorization")] string authHeader)
     {
-        if (_httpContextAccessor.HttpContext?.Request.Headers.TryGetValue("Authorization", out var authHeader) is not true)
+        if (string.IsNullOrEmpty(authHeader))
             return;
 
         var token = BearerTokenHelper.ExtractToken(authHeader);

@@ -377,9 +377,9 @@ public class PermissionsController : ControllerBase
     /// Attempts to extract and validate a <see cref="ClaimsPrincipal"/> from the Authorization Bearer header of the current request.
     /// </summary>
     /// <returns>The validated <see cref="ClaimsPrincipal"/>, or <c>null</c> if no valid token is found.</returns>
-    private ClaimsPrincipal? TryGetPrincipalFromBearerHeader()
+    private ClaimsPrincipal? TryGetPrincipalFromBearerHeader([FromHeader(Name = "Authorization")] string authHeader)
     {
-        if (!Request.Headers.TryGetValue("Authorization", out var authHeader))
+        if (string.IsNullOrWhiteSpace(authHeader))
             return null;
 
         var token = BearerTokenHelper.ExtractToken(authHeader);

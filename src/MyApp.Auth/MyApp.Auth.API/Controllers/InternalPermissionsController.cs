@@ -53,6 +53,7 @@ public class InternalPermissionsController : ControllerBase
     /// <param name="userId">The user Id.</param>
     /// <param name="module">The module.</param>
     /// <param name="action">The action.</param>
+    /// <param name="daprCallerAppId">The Dapr caller app id.</param>
     /// <returns><c>true</c> if the user has the permission; otherwise, <c>false</c>.</returns>
     [HttpGet("check")]
     [ProducesResponseType(typeof(bool), StatusCodes.Status200OK)]
@@ -61,7 +62,8 @@ public class InternalPermissionsController : ControllerBase
     public async Task<ActionResult<bool>> Check(
         [FromQuery] Guid userId,
         [FromQuery] string module,
-        [FromQuery] string action)
+        [FromQuery] string action, 
+        [FromHeader(Name = "dapr-caller-app-id")] string daprCallerAppId)
     {
         if (userId == Guid.Empty || string.IsNullOrWhiteSpace(module) || string.IsNullOrWhiteSpace(action))
             return BadRequest();
@@ -70,8 +72,7 @@ public class InternalPermissionsController : ControllerBase
         {
             _logger.LogWarning(
                 "Rejected internal permission check from untrusted caller {Caller}",
-                _logSanitizer.Sanitize(
-                    Request.Headers.TryGetValue("dapr-caller-app-id", out var c) ? c.ToString() : "(missing)"));
+                _logSanitizer.Sanitize(daprCallerAppId ?? "(missing)"));
             return Unauthorized();
         }
 

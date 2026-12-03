@@ -251,7 +251,7 @@ app.Use(async (context, next) =>
 });
 
 await app.UseOcelot();
-app.Run();
+await app.RunAsync();
 
 static void ApplyOcelotBaseUrlFromEnvironment(ConfigurationManager configuration)
 {

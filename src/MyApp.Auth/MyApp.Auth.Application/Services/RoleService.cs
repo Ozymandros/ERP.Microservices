@@ -23,7 +23,6 @@ public class RoleService : AppServiceBase<Guid, ApplicationRole, RoleDto>, IRole
     private const string RoleNotFoundLogTemplate = "Role not found: {RoleId}";
 
     private readonly RoleManager<ApplicationRole> _roleManager;
-    private readonly UserManager<ApplicationUser> _userManager;
     private readonly IRoleRepository _roleRepository;
     private readonly IUserRepository _userRepository;
     private readonly IMapper _mapper;
@@ -33,7 +32,6 @@ public class RoleService : AppServiceBase<Guid, ApplicationRole, RoleDto>, IRole
     /// Initializes a new instance of the RoleService class.
     /// </summary>
     /// <param name="roleManager">The role Manager.</param>
-    /// <param name="userManager">The user Manager.</param>
     /// <param name="roleRepository">The role Repository.</param>
     /// <param name="userRepository">The user Repository.</param>
     /// <param name="mapper">The mapper.</param>
@@ -42,7 +40,6 @@ public class RoleService : AppServiceBase<Guid, ApplicationRole, RoleDto>, IRole
     /// <param name="logger">The logger.</param>
     public RoleService(
         RoleManager<ApplicationRole> roleManager,
-        UserManager<ApplicationUser> userManager,
         IRoleRepository roleRepository,
         IUserRepository userRepository,
         IMapper mapper,
@@ -51,7 +48,6 @@ public class RoleService : AppServiceBase<Guid, ApplicationRole, RoleDto>, IRole
         ILogger<RoleService> logger) : base(roleRepository, unitOfWork, eventPublisher, logger, ServiceNames.Auth)
     {
         _roleManager = roleManager;
-        _userManager = userManager;
         _roleRepository = roleRepository;
         _userRepository = userRepository;
         _mapper = mapper;

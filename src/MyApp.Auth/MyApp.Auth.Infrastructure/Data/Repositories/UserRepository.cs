@@ -32,6 +32,7 @@ public class UserRepository : Repository<ApplicationUser, Guid>, IUserRepository
         return await _context.Users
             .Include(u => u.RefreshTokens)
             .Include(u => u.UserRoles)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
     }
 

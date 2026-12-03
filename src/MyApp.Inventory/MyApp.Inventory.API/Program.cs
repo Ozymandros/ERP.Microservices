@@ -60,4 +60,4 @@ var app = builder.Build();
 // MapSubscribeHandler() is automatically called if EnableDapr is true.
 app.UseServiceDefaults();
 
-app.Run();
+await app.RunAsync();

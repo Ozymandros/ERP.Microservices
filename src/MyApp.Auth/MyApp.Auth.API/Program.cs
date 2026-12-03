@@ -77,4 +77,4 @@ using (var scope = app.Services.CreateScope())
     await PermissionSeeder.SeedPermissionsAsync(db);
 }
 
-app.Run();
+await app.RunAsync();
