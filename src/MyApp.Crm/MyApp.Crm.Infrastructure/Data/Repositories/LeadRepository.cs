@@ -26,6 +26,7 @@ public class LeadRepository : Repository<Lead, Guid>, ILeadRepository
         return await _context.Leads
             .Include(l => l.Notes)
             .Include(l => l.Tags).ThenInclude(t => t.Tag)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(l => l.Id == id, cancellationToken);
     }
 

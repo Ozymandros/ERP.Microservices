@@ -28,6 +28,7 @@ public class OpportunityRepository : Repository<Opportunity, Guid>, IOpportunity
             .Include(o => o.Lines)
             .Include(o => o.Notes)
             .Include(o => o.Tags).ThenInclude(t => t.Tag)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == id, cancellationToken);
     }
 

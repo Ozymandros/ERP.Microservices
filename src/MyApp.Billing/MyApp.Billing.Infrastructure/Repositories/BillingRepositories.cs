@@ -24,6 +24,7 @@ public class InvoiceRepository : Repository<Invoice, Guid>, IInvoiceRepository
         return await _context.Invoices
             .Include(i => i.Lines)
             .Include(i => i.Payments)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(i => i.Id == id, cancellationToken);
     }
 
