@@ -60,6 +60,7 @@ public class ServiceInvoker : IServiceInvoker
     /// <param name="httpMethod">The HTTP method to use.</param>
     /// <param name="request">The request payload to send.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward on the Dapr invoke request.</param>
     /// <returns>The deserialized response from the target service.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="serviceName"/> or <paramref name="methodPath"/> is null or empty.</exception>
     public async Task<TResponse> InvokeAsync<TRequest, TResponse>(
@@ -67,7 +68,8 @@ public class ServiceInvoker : IServiceInvoker
         string methodPath,
         HttpMethod httpMethod,
         TRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string authHeader = "")
     {
         if (string.IsNullOrWhiteSpace(serviceName))
             throw new ArgumentException("Service name cannot be null or empty", nameof(serviceName));
@@ -89,7 +91,7 @@ public class ServiceInvoker : IServiceInvoker
             cancellationToken.ThrowIfCancellationRequested();
 
             var httpRequest = CreateRequest(serviceName, methodPath, httpMethod, request);
-            ApplyCallerAuthorization(httpRequest);
+            ApplyCallerAuthorization(httpRequest, authHeader);
 
 #pragma warning disable CS0618 // Dapr InvokeMethodAsync is obsolete but intentionally used
             var response = await _daprClient.InvokeMethodAsync<TResponse>(httpRequest, cancellationToken);
@@ -121,13 +123,15 @@ public class ServiceInvoker : IServiceInvoker
     /// <param name="methodPath">The relative path of the method to invoke.</param>
     /// <param name="request">The request payload to send.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward on the Dapr invoke request.</param>
     /// <returns>The deserialized response from the target service.</returns>
     public async Task<TResponse> GetAsync<TRequest, TResponse>(
         string serviceName,
         string methodPath,
         TRequest request,
-        CancellationToken cancellationToken = default) => await InvokeAsync<TRequest, TResponse>(
-            serviceName, methodPath, HttpMethod.Get, request, cancellationToken);
+        CancellationToken cancellationToken = default,
+        string authHeader = "") => await InvokeAsync<TRequest, TResponse>(
+            serviceName, methodPath, HttpMethod.Get, request, cancellationToken, authHeader);
 
     /// <summary>Invokes a method on a remote Dapr-enabled service with no request body, returning a typed response.</summary>
     /// <typeparam name="TResponse">The expected response type.</typeparam>
@@ -135,13 +139,15 @@ public class ServiceInvoker : IServiceInvoker
     /// <param name="methodPath">The relative path of the method to invoke.</param>
     /// <param name="httpMethod">The HTTP method to use.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward on the Dapr invoke request.</param>
     /// <returns>The deserialized response from the target service.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="serviceName"/> or <paramref name="methodPath"/> is null or empty.</exception>
     public async Task<TResponse> InvokeAsync<TResponse>(
         string serviceName,
         string methodPath,
         HttpMethod httpMethod,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string authHeader = "")
     {
         if (string.IsNullOrWhiteSpace(serviceName))
             throw new ArgumentException("Service name cannot be null or empty", nameof(serviceName));
@@ -163,7 +169,7 @@ public class ServiceInvoker : IServiceInvoker
             cancellationToken.ThrowIfCancellationRequested();
 
             var httpRequest = CreateRequest(serviceName, methodPath, httpMethod);
-            ApplyCallerAuthorization(httpRequest);
+            ApplyCallerAuthorization(httpRequest, authHeader);
 
 #pragma warning disable CS0618 // Dapr InvokeMethodAsync is obsolete but intentionally used
             var response = await _daprClient.InvokeMethodAsync<TResponse>(httpRequest, cancellationToken);
@@ -195,11 +201,13 @@ public class ServiceInvoker : IServiceInvoker
     /// <param name="methodPath">The method Path.</param>
     /// <param name="httpMethod">The http Method.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward on the Dapr invoke request.</param>
     public async Task InvokeAsync(
         string serviceName,
         string methodPath,
         HttpMethod httpMethod,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string authHeader = "")
     {
         if (string.IsNullOrWhiteSpace(serviceName))
             throw new ArgumentException("Service name cannot be null or empty", nameof(serviceName));
@@ -221,7 +229,7 @@ public class ServiceInvoker : IServiceInvoker
             cancellationToken.ThrowIfCancellationRequested();
 
             var httpRequest = CreateRequest(serviceName, methodPath, httpMethod);
-            ApplyCallerAuthorization(httpRequest);
+            ApplyCallerAuthorization(httpRequest, authHeader);
 
 #pragma warning disable CS0618 // Dapr InvokeMethodAsync is obsolete but intentionally used
             await _daprClient.InvokeMethodAsync(httpRequest, cancellationToken);
@@ -300,11 +308,13 @@ public class ServiceInvoker : IServiceInvoker
     /// <typeparam name="TResponse">The expected response type.</typeparam>
     /// <param name="request">The pre-built HTTP request message targeting the Dapr sidecar.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward on the Dapr invoke request.</param>
     /// <returns>The deserialized response from the target service.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="request"/> is null.</exception>
     public async Task<TResponse> InvokeAsync<TResponse>(
         HttpRequestMessage request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string authHeader = "")
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -319,7 +329,7 @@ public class ServiceInvoker : IServiceInvoker
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            ApplyCallerAuthorization(request);
+            ApplyCallerAuthorization(request, authHeader);
 
 #pragma warning disable CS0618 // Dapr InvokeMethodAsync is obsolete but intentionally used
             var response = await _daprClient.InvokeMethodAsync<TResponse>(request, cancellationToken);
@@ -345,9 +355,11 @@ public class ServiceInvoker : IServiceInvoker
     /// <summary>
     /// Copies the inbound request's Bearer token onto the outbound Dapr invoke request when present.
     /// </summary>
-    private void ApplyCallerAuthorization(HttpRequestMessage request)
+    private void ApplyCallerAuthorization(
+        HttpRequestMessage request,
+        string authHeader)
     {
-        if (_httpContextAccessor.HttpContext?.Request.Headers.TryGetValue("Authorization", out var authHeader) is not true)
+        if (string.IsNullOrEmpty(authHeader))
             return;
 
         var token = BearerTokenHelper.ExtractToken(authHeader);

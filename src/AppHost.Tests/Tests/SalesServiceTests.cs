@@ -34,7 +34,7 @@ public class SalesServiceTests : IAsyncLifetime
         }
     }
 
-    private async Task WaitForServiceHealthyAsync(HttpClient client, string serviceName, int maxRetries = 30)
+    private static async Task WaitForServiceHealthyAsync(HttpClient client, string serviceName, int maxRetries = 30)
     {
         for (int i = 0; i < maxRetries; i++)
         {
@@ -69,7 +69,7 @@ public class SalesServiceTests : IAsyncLifetime
             await _app.DisposeAsync();
         }
     }
-    private async Task<DistributedApplication> CreateAndStartAppAsync()
+    private static async Task<DistributedApplication> CreateAndStartAppAsync()
     {
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<global::Projects.AppHost>();
         appHost.Services.ConfigureHttpClientDefaults(clientBuilder =>
@@ -82,7 +82,7 @@ public class SalesServiceTests : IAsyncLifetime
         return app;
     }
 
-    private async Task<string?> GetAuthTokenAsync(HttpClient client)
+    private static async Task<string?> GetAuthTokenAsync(HttpClient client)
     {
         var credentials = new
         {

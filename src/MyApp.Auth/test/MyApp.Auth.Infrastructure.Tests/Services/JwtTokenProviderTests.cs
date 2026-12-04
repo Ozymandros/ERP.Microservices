@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
@@ -193,6 +194,77 @@ public class JwtTokenProviderTests : IDisposable
         // Assert
         Assert.NotNull(token);
         Assert.NotEmpty(token);
+    }
+
+    /// <summary>
+    /// Verifies role claims from user roles, role names, and additional claims are embedded; empty claims are skipped.
+    /// </summary>
+    [Fact]
+    public async Task GenerateAccessTokenAsync_WithRolesAndClaims_EmbedsExpectedRoleAndCustomClaims()
+    {
+        var userId = Guid.NewGuid();
+        var roleId = Guid.NewGuid();
+        var user = new ApplicationUser
+        {
+            Id = userId,
+            Email = "roles@example.com",
+            UserName = "rolesuser",
+            UserRoles =
+            [
+                new ApplicationUserRole { UserId = userId, RoleId = roleId },
+            ],
+            UserClaims =
+            [
+                new IdentityUserClaim<Guid> { ClaimType = "department", ClaimValue = "Finance" },
+                new IdentityUserClaim<Guid> { ClaimType = "", ClaimValue = "skip" },
+            ],
+        };
+
+        var token = await _tokenProvider.GenerateAccessTokenAsync(
+            user,
+            ["Admin"],
+            [new Claim("permission", "inventory.read"), new Claim(" ", "skip")]);
+
+        var jsonToken = new JwtSecurityTokenHandler().ReadToken(token) as JwtSecurityToken;
+        Assert.NotNull(jsonToken);
+        Assert.Contains(jsonToken.Claims, c => c.Type == ClaimTypes.Role && c.Value == roleId.ToString());
+        Assert.Contains(jsonToken.Claims, c => c.Type == ClaimTypes.Role && c.Value == "Admin");
+        Assert.Contains(jsonToken.Claims, c => c.Type == "department" && c.Value == "Finance");
+        Assert.Contains(jsonToken.Claims, c => c.Type == "permission" && c.Value == "inventory.read");
+        Assert.DoesNotContain(jsonToken.Claims, c => c.Value == "skip");
+    }
+
+    #endregion
+
+    #region ValidateAccessToken Tests
+
+    /// <summary>
+    /// Verifies a freshly generated access token validates successfully.
+    /// </summary>
+    [Fact]
+    public async Task ValidateAccessToken_WithValidToken_ReturnsPrincipal()
+    {
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            Email = "valid@example.com",
+            UserName = "validuser",
+        };
+        var token = await _tokenProvider.GenerateAccessTokenAsync(user);
+
+        var principal = _tokenProvider.ValidateAccessToken(token);
+
+        Assert.NotNull(principal);
+        Assert.Contains(principal.Claims, c => c.Type == ClaimTypes.NameIdentifier && c.Value == user.Id.ToString());
+    }
+
+    /// <summary>
+    /// Verifies malformed or wrong-algorithm tokens are rejected.
+    /// </summary>
+    [Fact]
+    public void ValidateAccessToken_WithInvalidToken_ReturnsNull()
+    {
+        Assert.Null(_tokenProvider.ValidateAccessToken("not.a.jwt"));
     }
 
     #endregion

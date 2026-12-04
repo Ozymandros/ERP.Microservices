@@ -36,7 +36,7 @@ public class PermissionCheckerTests
         _httpContext.Setup(h => h.HttpContext).Returns(new DefaultHttpContext());
 
         await Assert.ThrowsAnyAsync<ArgumentException>(async () =>
-            await sut.HasPermissionAsync(module!, action!));
+            await sut.HasPermissionAsync(module!, action!, string.Empty));
     }
 
     [Fact]
@@ -51,13 +51,13 @@ public class PermissionCheckerTests
                 null,
                 It.IsAny<Dictionary<string, string?>>()))
             .Returns(request);
-        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>()))
+        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>(), It.IsAny<string>()))
             .ReturnsAsync(true);
 
-        var result = await CreateSut().HasPermissionAsync(userId, "billing", "read");
+        var result = await CreateSut().HasPermissionAsync(userId, "billing", "read", string.Empty);
 
         result.Should().BeTrue();
-        _invoker.Verify(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>()), Times.Once);
+        _invoker.Verify(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>(), It.IsAny<string>()), Times.Once);
     }
 
     [Fact]
@@ -72,10 +72,10 @@ public class PermissionCheckerTests
                 It.IsAny<object?>(),
                 It.IsAny<Dictionary<string, string?>>()))
             .Returns(request);
-        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>()))
+        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>(), It.IsAny<string>()))
             .ThrowsAsync(new InvalidOperationException("downstream"));
 
-        var result = await CreateSut().HasPermissionAsync(userId, "sales", "write");
+        var result = await CreateSut().HasPermissionAsync(userId, "sales", "write", string.Empty);
         result.Should().BeFalse();
     }
 
@@ -101,10 +101,10 @@ public class PermissionCheckerTests
                 It.IsAny<object?>(),
                 It.IsAny<Dictionary<string, string?>>()))
             .Returns(request);
-        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>()))
+        _invoker.Setup(i => i.InvokeAsync<bool>(request, It.IsAny<CancellationToken>(), It.IsAny<string>()))
             .ReturnsAsync(true);
 
-        var result = await CreateSut().HasPermissionAsync("inventory", "read");
+        var result = await CreateSut().HasPermissionAsync("inventory", "read", string.Empty);
         result.Should().BeTrue();
     }
 
@@ -127,10 +127,10 @@ public class PermissionCheckerTests
                 captured = new HttpRequestMessage(HttpMethod.Get, "http://localhost/check");
                 return captured;
             });
-        _invoker.Setup(i => i.InvokeAsync<bool>(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>()))
+        _invoker.Setup(i => i.InvokeAsync<bool>(It.IsAny<HttpRequestMessage>(), It.IsAny<CancellationToken>(), It.IsAny<string>()))
             .ReturnsAsync(false);
 
-        await CreateSut().HasPermissionAsync("crm", "write");
+        await CreateSut().HasPermissionAsync("crm", "write", "Bearer my.jwt.token");
 
         captured.Should().NotBeNull();
         captured!.Headers.Authorization.Should().Be(new AuthenticationHeaderValue("Bearer", "my.jwt.token"));

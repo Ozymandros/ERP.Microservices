@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -41,151 +43,40 @@ public static class MicroserviceExtensions
         MicroserviceConfigurationOptions? options = null)
     {
         options ??= new MicroserviceConfigurationOptions();
+        options.ServiceName = builder.ResolveServiceName(options);
 
-        // Auto-detect service name if not provided
-        var serviceName = options.ServiceName
-            ?? builder.Environment.ApplicationName
-            ?? System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name
-            ?? "UnknownService";
-        options.ServiceName = serviceName;
-
-        // 1. DAPR Client and Messaging Services
         if (options.EnableDapr)
-        {
             builder.Services.AddMicroserviceMessaging();
-        }
 
         if (options.EnableOpenTelemetry)
-            AddOpenTelemetryDefaults(builder, serviceName);
+            builder.AddOpenTelemetryDefaults(options.ServiceName);
 
-        // 3. Controllers and API endpoints
-        builder.Services.AddControllers();
-        builder.Services.AddEndpointsApiExplorer();
+        builder.AddControllersAndOpenApi();
 
-        // 4. OpenAPI/Swagger with custom transformers
-        builder.Services.AddOpenApi(apiOptions =>
-        {
-            apiOptions.AddDocumentTransformer<JwtSecuritySchemeDocumentTransformer>();
-            apiOptions.AddDocumentTransformer<DateTimeSchemaDocumentTransformer>();
-
-            // Force DateTime schema to string format
-            apiOptions.AddSchemaTransformer((schema, context, cancellationToken) =>
-            {
-                if (context.JsonTypeInfo.Type == typeof(DateTime) || context.JsonTypeInfo.Type == typeof(DateTime?))
-                {
-                    schema.Type = Microsoft.OpenApi.JsonSchemaType.String;
-                    schema.Format = "date-time";
-                    schema.Default = null;
-                    schema.Examples = null;
-                }
-                return Task.CompletedTask;
-            });
-
-            apiOptions.AddSchemaTransformer<DateTimeSchemaTransformer>();
-        });
-
-        // 5. JWT Authentication
         if (options.EnableAuthentication)
-        {
             builder.Services.AddJwtAuthentication(builder.Configuration);
-        }
 
-        // 6. Database Context
-        if (options.DbContextType != null && !string.IsNullOrEmpty(options.ConnectionStringKey))
-        {
-            var connectionString = builder.Configuration.GetConnectionString(options.ConnectionStringKey)
-                ?? throw new InvalidOperationException($"Connection string '{options.ConnectionStringKey}' not found.");
+        builder.AddDatabaseAndHealthChecks(options);
 
-            // Use reflection to call AddDbContext<TContext> with proper parameters
-            var addDbContextMethod = typeof(EntityFrameworkServiceCollectionExtensions)
-                .GetMethods()
-                .First(m => m.Name == nameof(EntityFrameworkServiceCollectionExtensions.AddDbContext)
-                    && m.IsGenericMethodDefinition
-                    && m.GetGenericArguments().Length == 1
-                    && m.GetParameters().Length == 4); // Now looking for 4 parameters
-
-            var genericMethod = addDbContextMethod.MakeGenericMethod(options.DbContextType);
-            genericMethod.Invoke(null, new object[]
-            {
-                builder.Services,
-                (Action<DbContextOptionsBuilder>)(opts =>
-                    opts.UseSqlServer(connectionString, sqlOptions =>
-                        sqlOptions.EnableRetryOnFailure())),
-                ServiceLifetime.Scoped,
-                ServiceLifetime.Scoped
-            });
-
-            // Health checks (include database check)
-            if (options.EnableHealthChecks)
-            {
-                builder.Services.AddCustomHealthChecks(connectionString);
-            }
-        }
-        else if (options.EnableHealthChecks)
-        {
-            // Health checks without database
-            builder.Services.AddHealthChecks()
-                .AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(), tags: new[] { "api" });
-        }
-
-        // 7. HTTP Context Accessor
         builder.Services.AddHttpContextAccessor();
 
-        // 8. Permission Checker
         if (options.EnableDapr)
-        {
             builder.Services.AddScoped<IPermissionChecker, PermissionChecker>();
-        }
 
-        // 9. Redis Distributed Cache
-        // IMPORTANT: AddRedisDistributedCache("cache") must be called BEFORE AddServiceDefaults
-        // by the API project (it's an Aspire extension method from Aspire.StackExchange.Redis.DistributedCaching
-        // that requires the Redis resource reference from the AppHost).
-        // We only register the ICacheService wrapper here; the actual Redis connection is configured by Aspire.
+        // AddRedisDistributedCache("cache") must run in the API project before AddServiceDefaults (Aspire Redis reference).
         if (options.EnableRedisCache)
-        {
             builder.Services.AddScoped<ICacheService, DistributedCacheWrapper>();
-        }
 
-        // 10. AutoMapper (if enabled and assembly provided)
         if (options.EnableAutoMapper && options.AutoMapperAssembly != null)
-        {
-            // AutoMapper 16+ ships its own DI registration extensions (no separate package needed).
             builder.Services.AddAutoMapper(cfg => { }, options.AutoMapperAssembly);
-        }
 
-        // 11. CORS: any origin in dev; localhost-only in production
         builder.Services.AddAllowFrontendCors(builder.Configuration, builder.Environment);
 
-        // 12. Unit of work (per service DbContext); override in ConfigureServiceDependencies if needed
         if (options.DbContextType != null)
-        {
-            builder.Services.AddScoped<IUnitOfWork>(sp =>
-            {
-                var dbContext = (DbContext)sp.GetRequiredService(options.DbContextType);
-                return new EfUnitOfWork(dbContext);
-            });
-        }
+            builder.RegisterUnitOfWork(options);
 
-        // 13. Service-specific dependencies
         options.ConfigureServiceDependencies?.Invoke(builder.Services);
-
-        // Store options in DI for UseServiceDefaults to reuse (avoids passing options twice)
-        builder.Services.Configure<MicroserviceConfigurationOptions>(opt =>
-        {
-            opt.ServiceName = options.ServiceName;
-            opt.ConnectionStringKey = options.ConnectionStringKey;
-            opt.DbContextType = options.DbContextType;
-            opt.EnableAuthentication = options.EnableAuthentication;
-            opt.EnableHealthChecks = options.EnableHealthChecks;
-            opt.EnableOpenTelemetry = options.EnableOpenTelemetry;
-            opt.EnableDapr = options.EnableDapr;
-            opt.EnableRedisCache = options.EnableRedisCache;
-            opt.EnableAutoMapper = options.EnableAutoMapper;
-            opt.AutoMapperAssembly = options.AutoMapperAssembly;
-            opt.RedisConnectionName = options.RedisConnectionName;
-            opt.ConfigureServiceDependencies = options.ConfigureServiceDependencies;
-        });
+        builder.RegisterMicroserviceOptionsSnapshot(options);
 
         return builder;
     }
@@ -278,7 +169,140 @@ public static class MicroserviceExtensions
         return app;
     }
 
-    private static void AddOpenTelemetryDefaults(WebApplicationBuilder builder, string serviceName)
+    public static string ResolveServiceName(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options) =>
+        options.ServiceName
+        ?? builder.Environment.ApplicationName
+        ?? System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name
+        ?? "UnknownService";
+
+    public static WebApplicationBuilder AddControllersAndOpenApi(this WebApplicationBuilder builder)
+    {
+        builder.Services.AddControllers();
+        builder.Services.AddEndpointsApiExplorer();
+        builder.Services.AddOpenApi(apiOptions =>
+        {
+            apiOptions.AddDocumentTransformer<JwtSecuritySchemeDocumentTransformer>();
+            apiOptions.AddDocumentTransformer<DateTimeSchemaDocumentTransformer>();
+            apiOptions.AddSchemaTransformer(ApplyDateTimeStringSchema);
+            apiOptions.AddSchemaTransformer<DateTimeSchemaTransformer>();
+        });
+
+        return builder;
+    }
+
+    public static Task ApplyDateTimeStringSchema(
+        OpenApiSchema schema,
+        OpenApiSchemaTransformerContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.JsonTypeInfo.Type == typeof(DateTime) || context.JsonTypeInfo.Type == typeof(DateTime?))
+        {
+            schema.Type = JsonSchemaType.String;
+            schema.Format = "date-time";
+            schema.Default = null;
+            schema.Examples = null;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public static WebApplicationBuilder AddDatabaseAndHealthChecks(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options)
+    {
+        if (options.DbContextType != null && !string.IsNullOrEmpty(options.ConnectionStringKey))
+        {
+            builder.RegisterDbContext(options);
+            if (options.EnableHealthChecks)
+                builder.Services.AddCustomHealthChecks(builder.GetRequiredConnectionString(options));
+
+            return builder;
+        }
+
+        if (options.EnableHealthChecks)
+        {
+            builder.Services.AddHealthChecks()
+                .AddCheck(
+                    "self",
+                    () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy(),
+                    tags: new[] { "api" });
+        }
+
+        return builder;
+    }
+
+    public static string GetRequiredConnectionString(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options) =>
+        builder.Configuration.GetConnectionString(options.ConnectionStringKey!)
+        ?? throw new InvalidOperationException($"Connection string '{options.ConnectionStringKey}' not found.");
+
+    public static WebApplicationBuilder RegisterDbContext(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options)
+    {
+        var connectionString = builder.GetRequiredConnectionString(options);
+        var addDbContextMethod = typeof(EntityFrameworkServiceCollectionExtensions)
+            .GetMethods()
+            .First(m => m.Name == nameof(EntityFrameworkServiceCollectionExtensions.AddDbContext)
+                        && m.IsGenericMethodDefinition
+                        && m.GetGenericArguments().Length == 1
+                        && m.GetParameters().Length == 4);
+
+        var genericMethod = addDbContextMethod.MakeGenericMethod(options.DbContextType!);
+        genericMethod.Invoke(null,
+        [
+            builder.Services,
+            (Action<DbContextOptionsBuilder>)(opts =>
+                opts.UseSqlServer(connectionString, sqlOptions => sqlOptions.EnableRetryOnFailure())),
+            ServiceLifetime.Scoped,
+            ServiceLifetime.Scoped
+        ]);
+
+        return builder;
+    }
+
+    public static WebApplicationBuilder RegisterUnitOfWork(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options)
+    {
+        builder.Services.AddScoped<IUnitOfWork>(sp =>
+        {
+            var dbContext = (DbContext)sp.GetRequiredService(options.DbContextType!);
+            return new EfUnitOfWork(dbContext);
+        });
+
+        return builder;
+    }
+
+    public static WebApplicationBuilder RegisterMicroserviceOptionsSnapshot(
+        this WebApplicationBuilder builder,
+        MicroserviceConfigurationOptions options)
+    {
+        builder.Services.Configure<MicroserviceConfigurationOptions>(opt =>
+        {
+            opt.ServiceName = options.ServiceName;
+            opt.ConnectionStringKey = options.ConnectionStringKey;
+            opt.DbContextType = options.DbContextType;
+            opt.EnableAuthentication = options.EnableAuthentication;
+            opt.EnableHealthChecks = options.EnableHealthChecks;
+            opt.EnableOpenTelemetry = options.EnableOpenTelemetry;
+            opt.EnableDapr = options.EnableDapr;
+            opt.EnableRedisCache = options.EnableRedisCache;
+            opt.EnableAutoMapper = options.EnableAutoMapper;
+            opt.AutoMapperAssembly = options.AutoMapperAssembly;
+            opt.RedisConnectionName = options.RedisConnectionName;
+            opt.ConfigureServiceDependencies = options.ConfigureServiceDependencies;
+        });
+
+        return builder;
+    }
+
+    public static WebApplicationBuilder AddOpenTelemetryDefaults(
+        this WebApplicationBuilder builder,
+        string serviceName)
     {
         builder.Logging.AddOpenTelemetry(logging =>
         {
@@ -298,5 +322,7 @@ public static class MicroserviceExtensions
                 .AddOtlpExporter())
             .WithLogging(logging => logging
                 .AddOtlpExporter());
+
+        return builder;
     }
 }

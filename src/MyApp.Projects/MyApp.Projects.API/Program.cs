@@ -72,4 +72,4 @@ using (var scope = app.Services.CreateScope())
     await ProjectsDataSeeder.SeedAsync(db, projectsSettings.LocalCurrency);
 }
 
-app.Run();
+await app.RunAsync();

@@ -68,7 +68,6 @@ public class PurchaseOrderServiceTests
 
         _purchaseOrderService = new PurchaseOrderService(
             _mockPurchaseOrderRepository.Object,
-            _mockLineRepository.Object,
             _mockSupplierRepository.Object,
             _mockMapper.Object,
             _mockLogger.Object,

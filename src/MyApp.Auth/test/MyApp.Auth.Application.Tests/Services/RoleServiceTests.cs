@@ -27,7 +27,6 @@ public class RoleServiceTests : BaseServiceTest
 {
     private readonly Mock<IRoleRepository> _mockRoleRepository;
     private readonly Mock<RoleManager<ApplicationRole>> _mockRoleManager;
-    private readonly Mock<UserManager<ApplicationUser>> _mockUserManager;
     private readonly Mock<IUserRepository> _mockUserRepository;
     private readonly Mock<IUnitOfWork> _mockUnitOfWork;
     private readonly Mock<IEventPublisher> _mockEventPublisher;
@@ -41,7 +40,6 @@ public class RoleServiceTests : BaseServiceTest
     {
         _mockRoleRepository = new Mock<IRoleRepository>();
         _mockRoleManager = CreateMockRoleManager();
-        _mockUserManager = CreateMockUserManager();
         _mockUserRepository = new Mock<IUserRepository>();
         _mockUnitOfWork = new Mock<IUnitOfWork>();
         _mockEventPublisher = new Mock<IEventPublisher>();
@@ -51,7 +49,6 @@ public class RoleServiceTests : BaseServiceTest
 
         _roleService = new RoleService(
             _mockRoleManager.Object,
-            _mockUserManager.Object,
             _mockRoleRepository.Object,
             _mockUserRepository.Object,
             Mapper,

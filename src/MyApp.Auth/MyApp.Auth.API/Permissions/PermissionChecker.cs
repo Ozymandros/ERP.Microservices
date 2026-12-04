@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Identity;
-using MyApp.Auth.Application.Contracts;
 using MyApp.Auth.Domain.Entities;
 using MyApp.Auth.Domain.Repositories;
 using MyApp.Shared.Domain.Permissions;
@@ -31,15 +30,11 @@ public class PermissionChecker : IPermissionChecker
         _httpContextAccessor = httpContextAccessor;
     }
 
-    /// <summary>
-    /// Determines whether permission asynchronously.
-    /// </summary>
-    /// <param name="userId">The user Id.</param>
-    /// <param name="module">The module.</param>
-    /// <param name="action">The action.</param>
-    /// <returns><c>true</c> if the user has the permission; otherwise, <c>false</c>.</returns>
-    public async Task<bool> HasPermissionAsync(Guid userId, string module, string action)
+    /// <inheritdoc />
+    public async Task<bool> HasPermissionAsync(Guid userId, string module, string action, string authHeader)
     {
+        _ = authHeader;
+
         var user = await _userManager.FindByIdAsync(userId.ToString());
         if (user == null || string.IsNullOrWhiteSpace(user.UserName))
         {
@@ -62,21 +57,16 @@ public class PermissionChecker : IPermissionChecker
         return false;
     }
 
-    /// <summary>
-    /// Determines whether permission asynchronously.
-    /// </summary>
-    /// <param name="module">The module.</param>
-    /// <param name="action">The action.</param>
-    /// <returns><c>true</c> if the current user has the permission; otherwise, <c>false</c>.</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="module"/> or <paramref name="action"/> is null or empty.</exception>
-    public async Task<bool> HasPermissionAsync(string module, string action)
+    /// <inheritdoc />
+    public async Task<bool> HasPermissionAsync(string module, string action, string authHeader)
     {
+        _ = authHeader;
+
         if (string.IsNullOrEmpty(module))
             throw new ArgumentException($"'{nameof(module)}' cannot be null or empty.", nameof(module));
         if (string.IsNullOrEmpty(action))
             throw new ArgumentException($"'{nameof(action)}' cannot be null or empty.", nameof(action));
 
-        // Get current user from HttpContext
         if (_httpContextAccessor.HttpContext?.User?.Identity?.Name == null)
         {
             return false;
@@ -87,6 +77,7 @@ public class PermissionChecker : IPermissionChecker
         {
             return false;
         }
+
         var user = await _userManager.FindByNameAsync(userName);
         if (user == null)
         {
