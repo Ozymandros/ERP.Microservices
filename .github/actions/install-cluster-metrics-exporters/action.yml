@@ -1,0 +1,25 @@
+name: Install cluster metrics exporters
+description: >
+  Install kube-state-metrics and node-exporter (Helm) for scrape targets in
+  deploy/k8s/base/platform/prometheus.yaml.
+
+inputs:
+  namespace:
+    description: Kubernetes namespace for the exporters
+    required: false
+    default: myapp-platform
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Helm
+      uses: azure/setup-helm@v4
+      with:
+        version: v3.16.3
+
+    - name: Install kube-state-metrics and node-exporter
+      shell: bash
+      run: |
+        set -euo pipefail
+        chmod +x scripts/install-cluster-metrics-exporters.sh
+        ./scripts/install-cluster-metrics-exporters.sh "${{ inputs.namespace }}"

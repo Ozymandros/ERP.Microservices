@@ -13,6 +13,7 @@
 
   By default the Minikube VM/cluster is left running so you can redeploy quickly.
   Use -DeleteMinikube to destroy the cluster entirely.
+  Deleting myapp-platform removes Prometheus PVC (prometheus-data) with the namespace.
 
 .EXAMPLE
   .\scripts\teardown-minikube-stage.ps1

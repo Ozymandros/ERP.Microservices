@@ -6,6 +6,8 @@ These files document required Kubernetes secret shapes. They are **not** applied
 |------|-------------|-----------|
 | `secret-keys.app-secrets.yaml` | `app-secrets` | `myapp-apps` |
 | `secret-keys.sql-secrets.yaml` | `sql-secrets` | `myapp-apps` |
+| `secret-keys.aspire-secrets.yaml` | `aspire-secrets` | `myapp-platform` |
+| `secret-keys.grafana-secrets.yaml` | `grafana-secrets` | `myapp-platform` |
 
 Cloud overlays document additional backup-related keys (S3 on AWS, Object Storage on OCI).
 
@@ -28,7 +30,7 @@ Install before applying overlays:
 ## Apply order
 
 ```text
-1. Secrets (manual or ESO)
+1. Secrets (manual or ESO) — including `aspire-secrets` and `grafana-secrets` in `myapp-platform`
 2. kubectl apply -k deploy/k8s/base/platform
 3. kubectl apply -f deploy/k8s/base/dapr/components/*.yaml
 4. kubectl apply -k deploy/k8s/base/sql

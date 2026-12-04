@@ -9,9 +9,17 @@ public class MicroserviceConfigurationOptions
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="MicroserviceConfigurationOptions"/> class.
+    /// Parameterless ctor is required by <c>IOptions&lt;T&gt;</c> / <c>Activator.CreateInstance&lt;T&gt;</c>.
+    /// </summary>
+    public MicroserviceConfigurationOptions()
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="MicroserviceConfigurationOptions"/> class.
     /// </summary>
     /// <param name="serviceName">The service Name.</param>
-    public MicroserviceConfigurationOptions(string? serviceName = null)
+    public MicroserviceConfigurationOptions(string? serviceName)
     {
         ServiceName = serviceName;
     }

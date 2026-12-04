@@ -52,11 +52,14 @@ spec:
               IF DB_ID('PurchasingDb') IS NULL CREATE DATABASE [PurchasingDb];
               IF DB_ID('SalesDb') IS NULL CREATE DATABASE [SalesDb];
               IF DB_ID('CrmDb') IS NULL CREATE DATABASE [CrmDb];
+              IF DB_ID('ProjectsDb') IS NULL CREATE DATABASE [ProjectsDb];
               "
 
-              echo "Creating sqladmin login for connection-string parity..."
+              echo "Creating/updating sqladmin login for connection-string parity..."
               # Linux sqlcmd does not support -v (Windows-only). Escape single quotes for T-SQL
               # and write a temp script so special characters in the password stay safe.
+              # ALTER LOGIN keeps stage secrets in sync when stage-dev-secrets.yaml is regenerated
+              # (CREATE alone leaves the old password on an existing login).
               SQLADMIN_PWD_ESC=$(printf '%s' "$SQLADMIN_PASSWORD" | sed "s/'/''/g")
               LOGIN_SQL="$(mktemp /tmp/create_login_XXXXXX.sql)"
               printf '%s\n' \
@@ -64,11 +67,15 @@ spec:
                 "BEGIN" \
                 "  CREATE LOGIN [sqladmin] WITH PASSWORD = N'${SQLADMIN_PWD_ESC}', CHECK_POLICY = ON;" \
                 "END" \
+                "ELSE" \
+                "BEGIN" \
+                "  ALTER LOGIN [sqladmin] WITH PASSWORD = N'${SQLADMIN_PWD_ESC}';" \
+                "END" \
                 > "$LOGIN_SQL"
               "$SQLCMD_BIN" -S sqlserver,1433 -U sa -P "$SA_PASSWORD" -i "$LOGIN_SQL"
               rm -f "$LOGIN_SQL"
 
-              for db in AuthDb BillingDb InventoryDb OrdersDb PurchasingDb SalesDb CrmDb; do
+              for db in AuthDb BillingDb InventoryDb OrdersDb PurchasingDb SalesDb CrmDb ProjectsDb; do
                 "$SQLCMD_BIN" -S sqlserver,1433 -U sa -P "$SA_PASSWORD" -Q "
                 USE [$db];
                 IF NOT EXISTS (SELECT name FROM sys.database_principals WHERE name = 'sqladmin')

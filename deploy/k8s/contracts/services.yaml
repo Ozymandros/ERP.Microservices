@@ -30,6 +30,9 @@ services:
   - name: crm-service
     dockerfile: src/MyApp.Crm/MyApp.Crm.API/Dockerfile
     runtime_from_shared_base: true
+  - name: projects-service
+    dockerfile: src/MyApp.Projects/MyApp.Projects.API/Dockerfile
+    runtime_from_shared_base: true
   - name: agentic-service
     dockerfile: src/MyApp.Agentic/MyApp.Agentic.API/Dockerfile
     runtime_from_shared_base: true

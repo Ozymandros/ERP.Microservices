@@ -11,6 +11,7 @@ resources:
   - orders-service.yaml
   - purchasing-service.yaml
   - sales-service.yaml
+  - projects-service.yaml
   - gateway-tls-issuer.yaml
   - gateway.yaml
   - aspire-dashboard.yaml

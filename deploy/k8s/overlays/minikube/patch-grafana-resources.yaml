@@ -1,0 +1,18 @@
+# Lower footprint for local Minikube clusters (Free-Tier / 12GB RAM profiles).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: myapp-platform
+spec:
+  template:
+    spec:
+      containers:
+        - name: grafana
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "96Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"
