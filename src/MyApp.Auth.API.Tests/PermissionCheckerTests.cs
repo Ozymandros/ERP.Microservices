@@ -32,7 +32,7 @@ public class PermissionCheckerTests
         var userId = Guid.NewGuid();
         _userManager.Setup(m => m.FindByIdAsync(userId.ToString())).ReturnsAsync((ApplicationUser?)null);
 
-        var result = await CreateSut().HasPermissionAsync(userId, "Users", "Read");
+        var result = await CreateSut().HasPermissionAsync(userId, "Users", "Read", string.Empty);
 
         result.Should().BeFalse();
     }
@@ -46,7 +46,7 @@ public class PermissionCheckerTests
         _permissionRepository.Setup(r => r.GetByUserName("alice", "Users", "Read", It.IsAny<CancellationToken>()))
             .ReturnsAsync([new Permission(Guid.NewGuid()) { Module = "Users", Action = "Read" }]);
 
-        var result = await CreateSut().HasPermissionAsync(userId, "Users", "Read");
+        var result = await CreateSut().HasPermissionAsync(userId, "Users", "Read", string.Empty);
 
         result.Should().BeTrue();
     }
@@ -63,7 +63,7 @@ public class PermissionCheckerTests
         _permissionRepository.Setup(r => r.GetByRoleName("Operator", "Billing", "Read", It.IsAny<CancellationToken>()))
             .ReturnsAsync([new Permission(Guid.NewGuid()) { Module = "Billing", Action = "Read" }]);
 
-        var result = await CreateSut().HasPermissionAsync(userId, "Billing", "Read");
+        var result = await CreateSut().HasPermissionAsync(userId, "Billing", "Read", string.Empty);
 
         result.Should().BeTrue();
     }
@@ -74,7 +74,7 @@ public class PermissionCheckerTests
         var httpContext = new DefaultHttpContext();
         _httpContextAccessor.Setup(a => a.HttpContext).Returns(httpContext);
 
-        var result = await CreateSut().HasPermissionAsync("Users", "Read");
+        var result = await CreateSut().HasPermissionAsync("Users", "Read", string.Empty);
 
         result.Should().BeFalse();
     }
@@ -92,7 +92,7 @@ public class PermissionCheckerTests
             .ReturnsAsync([]);
         _userManager.Setup(m => m.GetRolesAsync(user)).ReturnsAsync(["Admin"]);
 
-        var result = await CreateSut().HasPermissionAsync("Agentic", "Read");
+        var result = await CreateSut().HasPermissionAsync("Agentic", "Read", string.Empty);
 
         result.Should().BeTrue();
     }
@@ -100,6 +100,6 @@ public class PermissionCheckerTests
     [Fact]
     public async Task HasPermissionAsync_EmptyModule_Throws()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => CreateSut().HasPermissionAsync("", "Read"));
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateSut().HasPermissionAsync("", "Read", string.Empty));
     }
 }

@@ -3,7 +3,6 @@ using MyApp.Shared.Domain.Messaging;
 using MyApp.Shared.Domain.Constants;
 using MyApp.Shared.Domain.Authentication;
 using System.Net.Http.Headers;
-using Microsoft.AspNetCore.Mvc;
 
 namespace MyApp.Shared.Domain.Permissions;
 
@@ -29,15 +28,12 @@ public class PermissionChecker : IPermissionChecker
         _httpContextAccessor = httpContextAccessor;
     }
 
-    /// <summary>
-    /// Determines whether permission asynchronously.
-    /// </summary>
-    /// <param name="userId">The user Id.</param>
-    /// <param name="module">The module.</param>
-    /// <param name="action">The action.</param>
-    /// <param name="authHeader">The authorization header.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains <c>true</c> if successful; otherwise, <c>false</c>.</returns>
-    public async Task<bool> HasPermissionAsync(Guid userId, string module, string action, [FromHeader(Name = "Authorization")] string authHeader)
+    /// <inheritdoc />
+    public async Task<bool> HasPermissionAsync(
+        Guid userId,
+        string module,
+        string action,
+        string authHeader)
     {
         var query = new Dictionary<string, string?>
         {
@@ -46,7 +42,6 @@ public class PermissionChecker : IPermissionChecker
             ["action"] = action
         };
 
-        // 1. Create the request manually
         var request = _serviceInvoker.CreateRequest(
             ServiceNames.Auth,
             "api/internal/permissions/check",
@@ -56,11 +51,9 @@ public class PermissionChecker : IPermissionChecker
 
         AttachBearerToken(request, authHeader);
 
-        // 3. Make the call via Dapr
         try
         {
-            var result = await _serviceInvoker.InvokeAsync<bool>(request);
-            return result;
+            return await _serviceInvoker.InvokeAsync<bool>(request, authHeader: authHeader);
         }
         catch (Exception)
         {
@@ -68,13 +61,8 @@ public class PermissionChecker : IPermissionChecker
         }
     }
 
-    /// <summary>
-    /// Determines whether permission asynchronously.
-    /// </summary>
-    /// <param name="module">The module.</param>
-    /// <param name="action">The action.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains <c>true</c> if successful; otherwise, <c>false</c>.</returns>
-    public async Task<bool> HasPermissionAsync(string module, string action, [FromHeader(Name = "Authorization")] string authHeader)
+    /// <inheritdoc />
+    public async Task<bool> HasPermissionAsync(string module, string action, string authHeader)
     {
         if (string.IsNullOrEmpty(module))
             throw new ArgumentException($"'{nameof(module)}' cannot be null or empty.", nameof(module));
@@ -91,7 +79,6 @@ public class PermissionChecker : IPermissionChecker
             ["action"] = action
         };
 
-        // 1. Create the request
         using var request = _serviceInvoker.CreateRequest(
             ServiceNames.Auth,
             "api/internal/permissions/check",
@@ -99,13 +86,11 @@ public class PermissionChecker : IPermissionChecker
             null,
             query);
 
-        AttachBearerToken(request);
+        AttachBearerToken(request, authHeader);
 
-        // 3. Make the call via Dapr
         try
         {
-            var result = await _serviceInvoker.InvokeAsync<bool>(request);
-            return result;
+            return await _serviceInvoker.InvokeAsync<bool>(request, authHeader: authHeader);
         }
         catch (Exception)
         {
@@ -113,7 +98,7 @@ public class PermissionChecker : IPermissionChecker
         }
     }
 
-    private void AttachBearerToken(HttpRequestMessage request, [FromHeader(Name = "Authorization")] string authHeader)
+    private static void AttachBearerToken(HttpRequestMessage request, string authHeader)
     {
         if (string.IsNullOrEmpty(authHeader))
             return;

@@ -8,10 +8,12 @@ public interface IPermissionChecker
     /// <summary>
     /// Checks if a specific user has permission for a module and action.
     /// </summary>
-    Task<bool> HasPermissionAsync(Guid userId, string module, string action);
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward to Auth.</param>
+    Task<bool> HasPermissionAsync(Guid userId, string module, string action, string authHeader);
 
     /// <summary>
     /// Checks if the current user has permission for a module and action.
     /// </summary>
-    Task<bool> HasPermissionAsync(string module, string action);
+    /// <param name="authHeader">Inbound <c>Authorization</c> header value to forward to Auth.</param>
+    Task<bool> HasPermissionAsync(string module, string action, string authHeader);
 }

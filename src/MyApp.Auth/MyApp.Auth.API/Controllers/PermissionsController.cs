@@ -310,6 +310,7 @@ public class PermissionsController : ControllerBase
     /// <param name="module">The module name to check.</param>
     /// <param name="action">The action name to check.</param>
     /// <param name="userId">Optional user ID. If supplied, it must match the token subject.</param>
+    /// <param name="authHeader">The authorization header.</param>
     /// <returns><c>true</c> if the resolved user has the permission; otherwise, <c>false</c>.</returns>
     [HttpGet("check")]
     [AllowAnonymous]
@@ -318,9 +319,10 @@ public class PermissionsController : ControllerBase
     public async Task<ActionResult<bool>> CheckPermission(
         string module,
         string action,
-        [FromQuery] Guid? userId = null)
+        [FromQuery] Guid? userId = null,
+        [FromHeader(Name = "Authorization")] string authHeader = "")
     {
-        var effectiveUserId = ResolveUserIdFromRequest(userId);
+        var effectiveUserId = ResolveUserIdFromRequest(userId, authHeader);
         if (!effectiveUserId.HasValue)
             return Unauthorized();
 
@@ -350,12 +352,13 @@ public class PermissionsController : ControllerBase
     /// When <paramref name="queryUserId"/> is supplied (e.g. from a Dapr caller), it must match the token subject.
     /// </summary>
     /// <param name="queryUserId">An optional user ID from the query string to validate against the token.</param>
+    /// <param name="authHeader">The authorization header.</param>
     /// <returns>The resolved user ID, or <c>null</c> if authentication fails or there is a mismatch.</returns>
-    private Guid? ResolveUserIdFromRequest(Guid? queryUserId)
+    private Guid? ResolveUserIdFromRequest(Guid? queryUserId, string authHeader)
     {
         var principal = User.Identity?.IsAuthenticated == true
             ? User
-            : TryGetPrincipalFromBearerHeader();
+            : TryGetPrincipalFromBearerHeader(authHeader);
 
         var tokenUserId = GetUserIdFromPrincipal(principal);
         if (!tokenUserId.HasValue)
@@ -377,7 +380,7 @@ public class PermissionsController : ControllerBase
     /// Attempts to extract and validate a <see cref="ClaimsPrincipal"/> from the Authorization Bearer header of the current request.
     /// </summary>
     /// <returns>The validated <see cref="ClaimsPrincipal"/>, or <c>null</c> if no valid token is found.</returns>
-    private ClaimsPrincipal? TryGetPrincipalFromBearerHeader([FromHeader(Name = "Authorization")] string authHeader)
+    private ClaimsPrincipal? TryGetPrincipalFromBearerHeader(string authHeader)
     {
         if (string.IsNullOrWhiteSpace(authHeader))
             return null;

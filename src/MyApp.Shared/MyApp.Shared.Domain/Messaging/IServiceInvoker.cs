@@ -21,7 +21,8 @@ public interface IServiceInvoker
         string methodPath,
         HttpMethod httpMethod,
         TRequest request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string authHeader = "");
 
     /// <summary>
     /// Executes a GET request with an optional request object and returns a typed response.
@@ -37,8 +38,9 @@ public interface IServiceInvoker
         string serviceName,
         string methodPath,
         TRequest request,
-        CancellationToken cancellationToken = default) => InvokeAsync<TRequest, TResponse>(
-            serviceName, methodPath, HttpMethod.Get, request, cancellationToken);
+        CancellationToken cancellationToken = default,
+        string authHeader = "") => InvokeAsync<TRequest, TResponse>(
+            serviceName, methodPath, HttpMethod.Get, request, cancellationToken, authHeader);
 
     /// <summary>
     /// Invokes a remote service method with only a response
@@ -53,7 +55,8 @@ public interface IServiceInvoker
         string serviceName,
         string methodPath,
         HttpMethod httpMethod,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string authHeader = "");
 
     /// <summary>
     /// Invokes a remote service method without expecting a response
@@ -67,7 +70,8 @@ public interface IServiceInvoker
         string serviceName,
         string methodPath,
         HttpMethod httpMethod,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string authHeader = "");
 
     /// <summary>
     /// Invokes a remote service method using a pre-configured HttpRequestMessage (useful for custom headers, etc.)
@@ -78,7 +82,8 @@ public interface IServiceInvoker
     /// <returns>The response from the service</returns>
     Task<TResponse> InvokeAsync<TResponse>(
         HttpRequestMessage request,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string authHeader = "");
 
     /// <summary>
     /// Creates an HTTP request for invoking a remote service method
