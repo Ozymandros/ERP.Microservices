@@ -11,7 +11,7 @@ namespace MyApp.Tests.Integration;
 /// </summary>
 public class OrdersServiceTests
 {
-    private async Task<DistributedApplication> CreateAndStartAppAsync()
+    private static async Task<DistributedApplication> CreateAndStartAppAsync()
     {
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<global::Projects.AppHost>();
         appHost.Services.ConfigureHttpClientDefaults(clientBuilder =>
@@ -24,7 +24,7 @@ public class OrdersServiceTests
         return app;
     }
 
-    private async Task<string?> GetAuthTokenAsync(HttpClient client)
+    private static async Task<string?> GetAuthTokenAsync(HttpClient client)
     {
         var credentials = new
         {

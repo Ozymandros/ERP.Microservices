@@ -24,9 +24,9 @@ public class WarehouseStocksControllerTests
     public async Task GetAll_ReturnsStocks()
     {
         var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 5 } };
-        _stockService.Setup(s => s.GetAllWarehouseStocksAsync()).ReturnsAsync(stocks);
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync(It.IsAny<CancellationToken>())).ReturnsAsync(stocks);
 
-        var result = await _sut.GetAll();
+        var result = await _sut.GetAll(CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
     }
@@ -36,9 +36,9 @@ public class WarehouseStocksControllerTests
     {
         var productId = Guid.NewGuid();
         var warehouseId = Guid.NewGuid();
-        _stockService.Setup(s => s.GetByProductAndWarehouseAsync(productId, warehouseId)).ReturnsAsync((WarehouseStockDto?)null);
+        _stockService.Setup(s => s.GetByProductAndWarehouseAsync(productId, warehouseId, It.IsAny<CancellationToken>())).ReturnsAsync((WarehouseStockDto?)null);
 
-        var result = await _sut.GetByProductAndWarehouse(productId, warehouseId);
+        var result = await _sut.GetByProductAndWarehouse(productId, warehouseId, CancellationToken.None);
 
         result.Should().BeOfType<NotFoundObjectResult>();
     }
@@ -46,10 +46,10 @@ public class WarehouseStocksControllerTests
     [Fact]
     public async Task ExportToXlsx_ReturnsFile()
     {
-        _stockService.Setup(s => s.GetAllWarehouseStocksAsync())
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 1 } });
 
-        var result = await _sut.ExportToXlsx();
+        var result = await _sut.ExportToXlsx(CancellationToken.None);
 
         result.Should().BeOfType<FileContentResult>();
     }
@@ -57,10 +57,10 @@ public class WarehouseStocksControllerTests
     [Fact]
     public async Task ExportToPdf_ReturnsFile()
     {
-        _stockService.Setup(s => s.GetAllWarehouseStocksAsync())
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 1 } });
 
-        var result = await _sut.ExportToPdf();
+        var result = await _sut.ExportToPdf(CancellationToken.None);
 
         result.Should().BeOfType<FileContentResult>();
     }
@@ -71,9 +71,9 @@ public class WarehouseStocksControllerTests
         var productId = Guid.NewGuid();
         var warehouseId = Guid.NewGuid();
         var stock = new WarehouseStockDto(Guid.NewGuid()) { ProductId = productId, WarehouseId = warehouseId, AvailableQuantity = 8 };
-        _stockService.Setup(s => s.GetByProductAndWarehouseAsync(productId, warehouseId)).ReturnsAsync(stock);
+        _stockService.Setup(s => s.GetByProductAndWarehouseAsync(productId, warehouseId, It.IsAny<CancellationToken>())).ReturnsAsync(stock);
 
-        var result = await _sut.GetByProductAndWarehouse(productId, warehouseId);
+        var result = await _sut.GetByProductAndWarehouse(productId, warehouseId, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(stock);
     }
@@ -83,9 +83,9 @@ public class WarehouseStocksControllerTests
     {
         var productId = Guid.NewGuid();
         var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = productId, WarehouseId = Guid.NewGuid(), AvailableQuantity = 3 } };
-        _stockService.Setup(s => s.GetByProductIdAsync(productId)).ReturnsAsync(stocks);
+        _stockService.Setup(s => s.GetByProductIdAsync(productId, It.IsAny<CancellationToken>())).ReturnsAsync(stocks);
 
-        var result = await _sut.GetByProduct(productId);
+        var result = await _sut.GetByProduct(productId, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
     }
@@ -95,9 +95,9 @@ public class WarehouseStocksControllerTests
     {
         var warehouseId = Guid.NewGuid();
         var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = warehouseId, AvailableQuantity = 4 } };
-        _stockService.Setup(s => s.GetByWarehouseIdAsync(warehouseId)).ReturnsAsync(stocks);
+        _stockService.Setup(s => s.GetByWarehouseIdAsync(warehouseId, It.IsAny<CancellationToken>())).ReturnsAsync(stocks);
 
-        var result = await _sut.GetByWarehouse(warehouseId);
+        var result = await _sut.GetByWarehouse(warehouseId, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
     }
@@ -107,9 +107,9 @@ public class WarehouseStocksControllerTests
     {
         var productId = Guid.NewGuid();
         var availability = new StockAvailabilityDto { ProductId = productId, SKU = "SKU-1", ProductName = "Widget", TotalAvailable = 10 };
-        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId)).ReturnsAsync(availability);
+        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId, It.IsAny<CancellationToken>())).ReturnsAsync(availability);
 
-        var result = await _sut.GetProductAvailability(productId);
+        var result = await _sut.GetProductAvailability(productId, CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().Be(availability);
     }
@@ -118,9 +118,9 @@ public class WarehouseStocksControllerTests
     public async Task GetProductAvailability_NotFound_Returns404()
     {
         var productId = Guid.NewGuid();
-        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId)).ReturnsAsync((StockAvailabilityDto?)null);
+        _stockService.Setup(s => s.GetProductAvailabilityAsync(productId, It.IsAny<CancellationToken>())).ReturnsAsync((StockAvailabilityDto?)null);
 
-        var result = await _sut.GetProductAvailability(productId);
+        var result = await _sut.GetProductAvailability(productId, CancellationToken.None);
 
         result.Should().BeOfType<NotFoundObjectResult>();
     }
@@ -129,9 +129,9 @@ public class WarehouseStocksControllerTests
     public async Task GetLowStock_ReturnsOk()
     {
         var stocks = new List<WarehouseStockDto> { new(Guid.NewGuid()) { ProductId = Guid.NewGuid(), WarehouseId = Guid.NewGuid(), AvailableQuantity = 1 } };
-        _stockService.Setup(s => s.GetLowStockAsync()).ReturnsAsync(stocks);
+        _stockService.Setup(s => s.GetLowStockAsync(It.IsAny<CancellationToken>())).ReturnsAsync(stocks);
 
-        var result = await _sut.GetLowStock();
+        var result = await _sut.GetLowStock(CancellationToken.None);
 
         result.Should().BeOfType<OkObjectResult>().Which.Value.Should().BeSameAs(stocks);
     }
@@ -139,9 +139,9 @@ public class WarehouseStocksControllerTests
     [Fact]
     public async Task ExportToXlsx_WhenServiceThrows_Returns500()
     {
-        _stockService.Setup(s => s.GetAllWarehouseStocksAsync()).ThrowsAsync(new Exception("db down"));
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new Exception("db down"));
 
-        var result = await _sut.ExportToXlsx();
+        var result = await _sut.ExportToXlsx(CancellationToken.None);
 
         result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
     }
@@ -149,9 +149,9 @@ public class WarehouseStocksControllerTests
     [Fact]
     public async Task ExportToPdf_WhenServiceThrows_Returns500()
     {
-        _stockService.Setup(s => s.GetAllWarehouseStocksAsync()).ThrowsAsync(new Exception("db down"));
+        _stockService.Setup(s => s.GetAllWarehouseStocksAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new Exception("db down"));
 
-        var result = await _sut.ExportToPdf();
+        var result = await _sut.ExportToPdf(CancellationToken.None);
 
         result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(500);
     }

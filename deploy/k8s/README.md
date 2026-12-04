@@ -6,7 +6,7 @@ Portable workloads for the ERP microservices stack. No cloud provider assumption
 
 ```text
 base/
-  platform/   namespaces, Redis, Aspire dashboard (OTLP)
+  platform/   namespaces, Redis, Aspire dashboard, OTel Collector, Prometheus, Grafana
   dapr/       Dapr config and Redis-backed components
   sql/        SQL Server StatefulSet, bootstrap job (no backup)
   apps/       microservices, gateway

@@ -26,18 +26,18 @@ public class LowStockAlertService : BackgroundService
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("Low Stock Alert Service starting");
 
         // Wait 1 minute before first check to allow services to start
-        await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+        await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
 
-        while (!stoppingToken.IsCancellationRequested)
+        while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                await CheckLowStockAndPublishAlertsAsync(stoppingToken);
+                await CheckLowStockAndPublishAlertsAsync(cancellationToken);
             }
             catch (Exception ex)
             {
@@ -46,7 +46,7 @@ public class LowStockAlertService : BackgroundService
 
             try
             {
-                await Task.Delay(_checkInterval, stoppingToken);
+                await Task.Delay(_checkInterval, cancellationToken);
             }
             catch (TaskCanceledException)
             {
@@ -66,7 +66,7 @@ public class LowStockAlertService : BackgroundService
 
         _logger.LogInformation("Checking for low stock items");
 
-        var lowStocks = await warehouseStockService.GetLowStockAsync();
+        var lowStocks = await warehouseStockService.GetLowStockAsync(cancellationToken);
 
         if (lowStocks.Count > 0)
         {

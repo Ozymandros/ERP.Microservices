@@ -38,9 +38,31 @@ helm repo update
 helm upgrade --install external-secrets external-secrets/external-secrets `
   --namespace myapp-platform
 
+# Cluster metrics exporters (scraped by shared deploy/k8s/base/platform/prometheus.yaml).
+# Prefer the shared installer (same as CI):
+#   bash ./scripts/install-cluster-metrics-exporters.sh myapp-platform
+# Do NOT install a second Grafana — use the Grafana Deployment in the shared platform overlay.
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+helm upgrade --install kube-state-metrics prometheus-community/kube-state-metrics `
+  --namespace myapp-platform `
+  --set fullnameOverride=kube-state-metrics
+helm upgrade --install node-exporter prometheus-community/prometheus-node-exporter `
+  --namespace myapp-platform `
+  --set fullnameOverride=node-exporter
+
 # Optional: seed OCI Vault mapping templates
 kubectl apply -f deploy/oci/k8s/platform/external-secrets-oci.example.yaml
 ```
+
+Then apply the shared monitoring stack (Prometheus / Grafana / otel-collector / Aspire):
+
+```powershell
+kubectl apply -k deploy/k8s/base/platform
+```
+
+CI (`deploy-oci-k8s.yml`) installs the exporters and applies `deploy/k8s/base/platform` on `apply` / `validate` (dry-run). Ensure `aspire-secrets` and `grafana-secrets` exist in `myapp-platform` before workloads need them (see `deploy/k8s/contracts/`).
+
 
 ## 3) Apply Dapr components
 

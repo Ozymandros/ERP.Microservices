@@ -174,7 +174,7 @@ if (applicationInsights is not null)
 
 try
 {
-    builder.Build().Run();
+    await builder.Build().RunAsync();
 }
 catch (AggregateException ex)
 {

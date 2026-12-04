@@ -45,4 +45,14 @@
     <PackageReference Update="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ErpApiGateway.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="test/**" />
+    <Content Remove="test/**" />
+    <None Remove="test/**" />
+  </ItemGroup>
+
 </Project>

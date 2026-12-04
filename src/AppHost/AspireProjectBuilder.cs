@@ -47,16 +47,16 @@ public class AspireProjectBuilder
     /// <summary>
     /// Add Web Project. Creates a new project with the specified type and adds it to the builder. The project is configured with Dapr, environment variables, and optional Redis and Application Insights resources.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
-    /// <param name="redis"></param>
-    /// <param name="origin"></param>
-    /// <param name="isDeployment"></param>
-    /// <param name="applicationInsights"></param>
-    /// <param name="pubSub"></param>
-    /// <param name="stateStore"></param>
-    /// <param name="hasDatabase"></param>
-    /// <returns></returns>
-    /// <exception cref="ArgumentException"></exception>
+    /// <typeparam name="T">The type of the project.</typeparam>
+    /// <param name="redis">The redis resource.</param>
+    /// <param name="origin">The origins allowed to access the project.</param>
+    /// <param name="isDeployment">Whether the execution is in deployment mode (publishing).</param>
+    /// <param name="applicationInsights">The application insights resource, for monitoring and logging.</param>
+    /// <param name="pubSub">The pub sub resource. Dapr component resource for pub/sub.</param>
+    /// <param name="stateStore">The state store resource. Dapr component resource for state store.</param>
+    /// <param name="hasDatabase">Whether the project has a database and should be added to the project.</param>
+    /// <returns>The project builder.</returns>
+    /// <exception cref="ArgumentException">Thrown when the type name does not contain at least one underscore separator.</exception>
     public IResourceBuilder<DotnetProjectResource> AddDotNetApiProject<T>(
         IResourceBuilder<RedisResource>? redis = null,
         string? origin = null,
@@ -134,7 +134,7 @@ public class AspireProjectBuilder
             .WithEnvironment("OTEL_SERVICE_NAME", serviceName)
             .PublishAsDockerFile();
 
-        var database = hasDatabase ? _sqlServer?.AddDatabase(dbName) : null;
+        IResourceBuilder<IResourceWithConnectionString>? database = hasDatabase ? isDeployment ? _sqlAzureServer?.AddDatabase(dbName) : _sqlServer?.AddDatabase(dbName) : null;
         if (database is not null)
         {
             project = project.WaitFor(database);

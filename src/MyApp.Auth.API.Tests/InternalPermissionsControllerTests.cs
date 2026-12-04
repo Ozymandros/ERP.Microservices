@@ -29,7 +29,7 @@ public class InternalPermissionsControllerTests
     [Fact]
     public async Task Check_EmptyUserId_ReturnsBadRequest()
     {
-        var result = await _sut.Check(Guid.Empty, "Users", "Read");
+        var result = await _sut.Check(Guid.Empty, "Users", "Read", string.Empty);
 
         result.Result.Should().BeOfType<BadRequestResult>();
     }
@@ -37,7 +37,7 @@ public class InternalPermissionsControllerTests
     [Fact]
     public async Task Check_UntrustedCaller_ReturnsUnauthorized()
     {
-        var result = await _sut.Check(Guid.NewGuid(), "Users", "Read");
+        var result = await _sut.Check(Guid.NewGuid(), "Users", "Read", string.Empty);
 
         result.Result.Should().BeOfType<UnauthorizedResult>();
     }
@@ -50,7 +50,7 @@ public class InternalPermissionsControllerTests
         _permissionService.Setup(s => s.HasPermissionAsync(userId, "Inventory", "Read", It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
-        var result = await _sut.Check(userId, "Inventory", "Read");
+        var result = await _sut.Check(userId, "Inventory", "Read", ServiceNames.Inventory);
 
         var ok = result.Result.Should().BeOfType<OkObjectResult>().Subject;
         ok.Value.Should().Be(true);
@@ -64,7 +64,7 @@ public class InternalPermissionsControllerTests
         _permissionService.Setup(s => s.HasPermissionAsync(userId, "Billing", "Read", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("db down"));
 
-        var result = await _sut.Check(userId, "Billing", "Read");
+        var result = await _sut.Check(userId, "Billing", "Read", ServiceNames.Billing);
 
         result.Result.Should().BeOfType<ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
     }

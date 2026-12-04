@@ -251,9 +251,7 @@ public class ServiceInvokerTests
     {
         // Arrange
         const string token = "test-jwt-token";
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.Headers.Authorization = $"Bearer {token}";
-        _mockHttpContextAccessor.Setup(a => a.HttpContext).Returns(httpContext);
+        const string authHeader = $"Bearer {token}";
 
         HttpRequestMessage? capturedRequest = null;
         var daprRequest = new HttpRequestMessage(HttpMethod.Get, "http://test");
@@ -272,7 +270,8 @@ public class ServiceInvokerTests
         await _serviceInvoker.InvokeAsync<TestResponse>(
             "billing-service",
             "api/billing/supplier-invoices/by-purchase-order/1",
-            HttpMethod.Get);
+            HttpMethod.Get,
+            authHeader: authHeader);
 
         // Assert
         capturedRequest.Should().NotBeNull();
@@ -560,9 +559,7 @@ public class ServiceInvokerTests
     {
         // Arrange
         const string token = "caller-token";
-        var httpContext = new DefaultHttpContext();
-        httpContext.Request.Headers.Authorization = $"Bearer {token}";
-        _mockHttpContextAccessor.Setup(a => a.HttpContext).Returns(httpContext);
+        const string authHeader = $"Bearer {token}";
 
         var request = new HttpRequestMessage(HttpMethod.Get, "http://test");
         _mockDaprClient
@@ -572,7 +569,7 @@ public class ServiceInvokerTests
             .ReturnsAsync(new TestResponse { Result = "ok" });
 
         // Act
-        await _serviceInvoker.InvokeAsync<TestResponse>(request);
+        await _serviceInvoker.InvokeAsync<TestResponse>(request, authHeader: authHeader);
 
         // Assert
         request.Headers.Authorization.Should().NotBeNull();

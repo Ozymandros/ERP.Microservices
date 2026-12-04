@@ -29,20 +29,20 @@ public class ReservationExpiryService : BackgroundService
     }
 
     /// <summary>Executes the background service loop, checking for and releasing expired reservations at regular intervals.</summary>
-    /// <param name="stoppingToken">A cancellation token that is triggered when the service is stopping.</param>
+    /// <param name="cancellationToken">A cancellation token that is triggered when the service is stopping.</param>
     /// <returns>A task representing the long-running background operation.</returns>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
     {
         _logger.LogInformation("Reservation Expiry Service starting");
 
         // Wait 30 seconds before first check to allow services to start
-        await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+        await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
 
-        while (!stoppingToken.IsCancellationRequested)
+        while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                await CheckAndReleaseExpiredReservationsAsync(stoppingToken);
+                await CheckAndReleaseExpiredReservationsAsync(cancellationToken);
             }
             catch (Exception ex)
             {
@@ -51,7 +51,7 @@ public class ReservationExpiryService : BackgroundService
 
             try
             {
-                await Task.Delay(_checkInterval, stoppingToken);
+                await Task.Delay(_checkInterval, cancellationToken);
             }
             catch (TaskCanceledException)
             {
@@ -72,7 +72,7 @@ public class ReservationExpiryService : BackgroundService
 
         _logger.LogInformation("Checking for expired reservations");
 
-        var expiredReservations = await reservedStockRepository.GetExpiredReservationsAsync();
+        var expiredReservations = await reservedStockRepository.GetExpiredReservationsAsync(cancellationToken);
 
         if (expiredReservations.Count > 0)
         {

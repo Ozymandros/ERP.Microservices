@@ -127,6 +127,8 @@ jobs:
             dockerfile: src/MyApp.Sales/MyApp.Sales.API/Dockerfile
           - service: crm-service
             dockerfile: src/MyApp.Crm/MyApp.Crm.API/Dockerfile
+          - service: projects-service
+            dockerfile: src/MyApp.Projects/MyApp.Projects.API/Dockerfile
           - service: agentic-service
             dockerfile: src/MyApp.Agentic/MyApp.Agentic.API/Dockerfile
           - service: gateway
@@ -270,7 +272,7 @@ jobs:
           set -euo pipefail
           IMAGE_TAG="${{ needs.prepare.outputs.image_tag }}"
           REPO="${{ env.REGISTRY }}/${{ env.IMAGE_NAMESPACE }}"
-          for svc in auth-service billing-service inventory-service orders-service purchasing-service sales-service crm-service agentic-service gateway; do
+          for svc in auth-service billing-service inventory-service orders-service purchasing-service sales-service crm-service projects-service agentic-service gateway; do
             find deploy/oci/k8s/apps -type f -name "*.yaml" -exec sed -i "s|ghcr.io/replace-org/replace-repo/myapp-${svc}:latest|${REPO}/myapp-${svc}:${IMAGE_TAG}|g" {} +
           done
           echo "Patched app images to tag ${IMAGE_TAG}"
@@ -281,6 +283,8 @@ jobs:
         run: |
           set -euo pipefail
           kubectl apply --dry-run=client -k deploy/oci/k8s/platform
+          # Shared monitoring stack (Prometheus / Grafana / otel-collector / Aspire)
+          kubectl apply --dry-run=client -k deploy/k8s/base/platform
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/dapr-config.yaml
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/statestore.yaml
           kubectl apply --dry-run=client -f deploy/oci/k8s/dapr/components/pubsub.yaml
@@ -291,12 +295,20 @@ jobs:
             kubectl apply --dry-run=client -k deploy/oci/k8s/apps
           fi
 
+      - name: Install cluster metrics exporters
+        if: ${{ github.event.inputs.apply_mode == 'apply' }}
+        uses: ./.github/actions/install-cluster-metrics-exporters
+        with:
+          namespace: myapp-platform
+
       - name: Apply manifests
         if: ${{ github.event.inputs.apply_mode == 'apply' }}
         shell: bash
         run: |
           set -euo pipefail
           kubectl apply -k deploy/oci/k8s/platform
+          # Shared monitoring stack (Prometheus / Grafana / otel-collector / Aspire)
+          kubectl apply -k deploy/k8s/base/platform
           kubectl apply -f deploy/oci/k8s/dapr/components/dapr-config.yaml
           kubectl apply -f deploy/oci/k8s/dapr/components/statestore.yaml
           kubectl apply -f deploy/oci/k8s/dapr/components/pubsub.yaml
@@ -314,3 +326,5 @@ jobs:
           set -euo pipefail
           kubectl get pods -A
           kubectl get ingress -A
+          kubectl get svc -n myapp-platform kube-state-metrics node-exporter prometheus grafana otel-collector
+

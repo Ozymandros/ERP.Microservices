@@ -66,14 +66,23 @@ Manual `kubectl apply -k` without the script: copy the example and replace every
 
 2. Open gateway (HTTPS, self-signed cert): `https://gateway.local/health`
 
-3. Aspire dashboard UI — started automatically by `deploy-minikube-stage.ps1` (unless `-NoPortForward`):
+3. Monitoring UIs — started automatically by `deploy-minikube-stage.ps1` (unless `-NoPortForward`):
+
+   | Service | URL |
+   |---------|-----|
+   | Aspire dashboard | http://localhost:18888 |
+   | Grafana | http://localhost:3000 (admin + password in `stage-dev-secrets.yaml`, `grafana-secrets`) |
+   | Prometheus | http://localhost:9090 |
+
+   Manual port-forwards:
 
    ```powershell
-   # Manual (if needed):
    kubectl port-forward -n myapp-platform svc/aspire-dashboard 18888:18888
+   kubectl port-forward -n myapp-platform svc/grafana 3000:3000
+   kubectl port-forward -n myapp-platform svc/prometheus 9090:9090
    ```
 
-   Then open `http://localhost:18888`
+   See [docs/operations/MONITORING.md](../../../../docs/operations/MONITORING.md).
 
 ## What this overlay changes
 

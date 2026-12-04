@@ -75,7 +75,7 @@ spec:
                   name: app-secrets
                   key: redis-connection
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
-              value: "http://aspire-dashboard.myapp-platform.svc.cluster.local:4317"
+              value: "http://otel-collector.myapp-platform.svc.cluster.local:4317"
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: "grpc"
             - name: OTEL_EXPORTER_OTLP_HEADERS

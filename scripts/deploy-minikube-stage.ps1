@@ -24,6 +24,7 @@ param(
     [string] $Profile = 'Full',
 
     [switch] $Teardown,
+    [switch] $ResetSqlData,
     [switch] $SkipMinikubeStart,
     [switch] $SkipHelm,
     [switch] $SkipBuild,
@@ -50,7 +51,7 @@ $DaprComponentsDir = Join-Path $RepoRoot 'deploy/k8s/base/dapr/components'
 
 $K8sServicesFull = @(
     'auth-service', 'billing-service', 'inventory-service', 'orders-service',
-    'purchasing-service', 'sales-service', 'crm-service', 'gateway'
+    'purchasing-service', 'sales-service', 'crm-service', 'projects-service', 'gateway'
 )
 $K8sServicesCore = @('auth-service', 'gateway')
 
@@ -62,6 +63,7 @@ $ServiceDockerfiles = @{
     'purchasing-service'= 'src/MyApp.Purchasing/MyApp.Purchasing.API/Dockerfile'
     'sales-service'     = 'src/MyApp.Sales/MyApp.Sales.API/Dockerfile'
     'crm-service'       = 'src/MyApp.Crm/MyApp.Crm.API/Dockerfile'
+    'projects-service'  = 'src/MyApp.Projects/MyApp.Projects.API/Dockerfile'
     'gateway'           = 'src/ErpApiGateway/Dockerfile'
 }
 
@@ -316,6 +318,74 @@ function Wait-AspireDashboard {
     Write-Warn2 'aspire-dashboard not ready yet; OTEL may buffer until it is'
 }
 
+function Wait-PlatformDeployment {
+    param(
+        [Parameter(Mandatory)][string] $Name
+    )
+    $deadline = (Get-Date).AddSeconds([Math]::Min($AppReadyTimeoutSec, 300))
+    while ((Get-Date) -lt $deadline) {
+        $ready = Invoke-KubectlQuiet -KubectlArgs @(
+            'get', 'deploy', $Name, '-n', 'myapp-platform',
+            '-o', 'jsonpath={.status.readyReplicas}'
+        )
+        if ($ready -eq '1') {
+            Write-Ok "$Name ready"
+            return
+        }
+        Write-Host "  $Name ready=$ready/1 ..." -ForegroundColor DarkGray
+        Start-Sleep -Seconds 5
+    }
+    Write-Warn2 "$Name not ready yet; metrics may be delayed"
+}
+
+function Wait-MonitoringPlatform {
+    Wait-PlatformDeployment -Name 'otel-collector'
+    Wait-PlatformDeployment -Name 'prometheus'
+    Wait-PlatformDeployment -Name 'grafana'
+}
+
+function Start-MonitoringPortForward {
+    param(
+        [Parameter(Mandatory)][string] $Service,
+        [Parameter(Mandatory)][int] $LocalPort,
+        [Parameter(Mandatory)][int] $RemotePort,
+        [string] $LogSubdir
+    )
+
+    $listening = Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction SilentlyContinue
+    if ($listening) {
+        Write-Ok "localhost:$LocalPort already listening ($Service port-forward may be running)"
+        return $true
+    }
+
+    $svc = Invoke-KubectlQuiet -KubectlArgs @(
+        'get', 'svc', $Service, '-n', 'myapp-platform', '-o', 'name'
+    )
+    if (-not $svc) {
+        Write-Warn2 "$Service Service not found in myapp-platform; skip port-forward"
+        return $false
+    }
+
+    Write-Host "  Starting kubectl port-forward svc/$Service ${LocalPort}:${RemotePort} ..." -ForegroundColor Yellow
+    $logDir = Join-Path $env:TEMP $LogSubdir
+    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    Start-Process -FilePath kubectl -ArgumentList @(
+        'port-forward', '-n', 'myapp-platform', "svc/$Service", "${LocalPort}:${RemotePort}"
+    ) -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDir 'stdout.log') -RedirectStandardError (Join-Path $logDir 'stderr.log') | Out-Null
+
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        $ready = Get-NetTCPConnection -LocalPort $LocalPort -State Listen -ErrorAction SilentlyContinue
+        if ($ready) {
+            Write-Ok "$Service reachable at http://localhost:${LocalPort}/"
+            return $true
+        }
+    }
+    Write-Warn2 "$Service port-forward started; if UI fails, check $logDir"
+    return $false
+}
+
 function Start-GatewayPortForward {
     param([int] $LocalPort = 8080)
 
@@ -414,6 +484,7 @@ function Ensure-StageDevSecrets {
     $jwtSecret = 'minikube-jwt-' + [guid]::NewGuid().ToString('N')
     $otlpKey = 'minikube-otlp-' + [guid]::NewGuid().ToString('N')
     $otlpHeader = "x-otlp-api-key=$otlpKey"
+    $grafanaAdminPwd = 'Grafana_' + [guid]::NewGuid().ToString('N')
     $redisConn = "redis-master.myapp-platform.svc.cluster.local:6379,password=$redisPwd,defaultDatabase=0,abortConnect=false,connectRetry=5,connectTimeout=5000,syncTimeout=5000"
 
     function New-SqlConnectionString([string] $Database) {
@@ -427,6 +498,7 @@ function Ensure-StageDevSecrets {
     $sqlPurchasing = New-SqlConnectionString 'PurchasingDb'
     $sqlSales = New-SqlConnectionString 'SalesDb'
     $sqlCrm = New-SqlConnectionString 'CrmDb'
+    $sqlProjects = New-SqlConnectionString 'ProjectsDb'
 
     $yaml = @"
 # DEV/STAGE ONLY — auto-generated for local Minikube smoke tests.
@@ -473,6 +545,15 @@ stringData:
 apiVersion: v1
 kind: Secret
 metadata:
+  name: grafana-secrets
+  namespace: myapp-platform
+type: Opaque
+stringData:
+  admin-password: "$grafanaAdminPwd"
+---
+apiVersion: v1
+kind: Secret
+metadata:
   name: app-secrets
   namespace: myapp-apps
 type: Opaque
@@ -488,6 +569,7 @@ stringData:
   sql-connection-purchasingdb: "$sqlPurchasing"
   sql-connection-salesdb: "$sqlSales"
   sql-connection-crmdb: "$sqlCrm"
+  sql-connection-projectsdb: "$sqlProjects"
 "@
 
     $utf8NoBom = New-Object System.Text.UTF8Encoding $false
@@ -499,7 +581,9 @@ stringData:
 function Show-AccessInfo {
     param(
         [bool] $PortForwardActive = $false,
-        [bool] $AspireDashboardPortForwardActive = $false
+        [bool] $AspireDashboardPortForwardActive = $false,
+        [bool] $GrafanaPortForwardActive = $false,
+        [bool] $PrometheusPortForwardActive = $false
     )
 
     Write-Title 'Stage-test access'
@@ -544,6 +628,43 @@ function Show-AccessInfo {
     kubectl port-forward -n myapp-platform svc/aspire-dashboard 4317:4317
     kubectl port-forward -n myapp-platform svc/aspire-dashboard 4318:4318
     http://localhost:18888/
+
+"@ -ForegroundColor Yellow
+    }
+
+    if ($GrafanaPortForwardActive) {
+        Write-Host @"
+
+  Grafana (port-forward running):
+    http://localhost:3000/
+    Login: admin + password from deploy/k8s/overlays/minikube/stage-dev-secrets.yaml (grafana-secrets)
+
+"@ -ForegroundColor Green
+    }
+    else {
+        Write-Host @"
+
+  Grafana:
+    kubectl port-forward -n myapp-platform svc/grafana 3000:3000
+    http://localhost:3000/
+
+"@ -ForegroundColor Yellow
+    }
+
+    if ($PrometheusPortForwardActive) {
+        Write-Host @"
+
+  Prometheus (port-forward running):
+    http://localhost:9090/
+
+"@ -ForegroundColor Green
+    }
+    else {
+        Write-Host @"
+
+  Prometheus:
+    kubectl port-forward -n myapp-platform svc/prometheus 9090:9090
+    http://localhost:9090/
 
 "@ -ForegroundColor Yellow
     }
@@ -615,6 +736,7 @@ if (-not $SkipHelm) {
     helm repo add ingress-nginx https://kubernetes.github.io/ingress-nginx 2>$null | Out-Null
     helm repo add jetstack https://charts.jetstack.io 2>$null | Out-Null
     helm repo add dapr https://dapr.github.io/helm-charts/ 2>$null | Out-Null
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts 2>$null | Out-Null
     helm repo update | Out-Null
 
     Install-HelmRelease -Release 'ingress-nginx' -Chart 'ingress-nginx/ingress-nginx' -Namespace 'ingress-nginx' -Set @(
@@ -626,6 +748,14 @@ if (-not $SkipHelm) {
     )
 
     Install-HelmRelease -Release 'dapr' -Chart 'dapr/dapr' -Namespace 'dapr-system'
+
+    # Cluster metrics exporters scraped by deploy/k8s/base/platform/prometheus.yaml
+    Install-HelmRelease -Release 'kube-state-metrics' -Chart 'prometheus-community/kube-state-metrics' -Namespace 'myapp-platform' -Set @(
+        'fullnameOverride=kube-state-metrics'
+    )
+    Install-HelmRelease -Release 'node-exporter' -Chart 'prometheus-community/prometheus-node-exporter' -Namespace 'myapp-platform' -Set @(
+        'fullnameOverride=node-exporter'
+    )
     Write-Ok 'Helm releases ready'
 }
 
@@ -666,6 +796,32 @@ if (-not $SkipApply) {
     kubectl apply -k (Join-Path $RepoRoot 'deploy/k8s/overlays/minikube/sql')
     if ($LASTEXITCODE -ne 0) { throw 'sql apply failed' }
 
+    # Secret env vars are only injected at container start. Restart secret consumers
+    # after apply so Redis auth, Aspire OTLP API key, and collector headers stay in sync.
+    Write-Title 'Restart secret-backed platform workloads'
+    $redisExists = Invoke-KubectlQuiet -KubectlArgs @(
+        'get', 'deploy', 'redis-master', '-n', 'myapp-platform', '-o', 'name'
+    )
+    if ($redisExists) {
+        kubectl rollout restart deployment/redis-master -n myapp-platform
+        if ($LASTEXITCODE -ne 0) { throw 'redis-master restart failed' }
+        kubectl rollout status deployment/redis-master -n myapp-platform --timeout=180s
+        if ($LASTEXITCODE -ne 0) { throw 'redis-master not ready after restart' }
+        Write-Ok 'redis-master restarted with current secrets'
+    }
+    foreach ($deploy in @('aspire-dashboard', 'otel-collector')) {
+        $exists = Invoke-KubectlQuiet -KubectlArgs @(
+            'get', 'deploy', $deploy, '-n', 'myapp-platform', '-o', 'name'
+        )
+        if ($exists) {
+            kubectl rollout restart "deployment/$deploy" -n myapp-platform
+            if ($LASTEXITCODE -ne 0) { throw "$deploy restart failed" }
+            kubectl rollout status "deployment/$deploy" -n myapp-platform --timeout=180s
+            if ($LASTEXITCODE -ne 0) { throw "$deploy not ready after restart" }
+            Write-Ok "$deploy restarted with current aspire-secrets"
+        }
+    }
+
     if (-not $SkipWait) {
         Wait-SqlReady
     }
@@ -687,19 +843,26 @@ if (-not $SkipApply) {
     if (-not $SkipWait) {
         Wait-BootstrapJob
         Wait-AspireDashboard
+        Wait-MonitoringPlatform
         Wait-AppDeployments -Names $appDeployments
     }
 }
 
 $portForwardActive = $false
 $aspireDashboardPortForwardActive = $false
+$grafanaPortForwardActive = $false
+$prometheusPortForwardActive = $false
 if (-not $SkipApply -and -not $NoPortForward) {
     Write-Title 'Port-forwards'
     $portForwardActive = [bool](Start-GatewayPortForward)
     $aspireDashboardPortForwardActive = [bool](Start-AspireDashboardPortForward)
+    $grafanaPortForwardActive = [bool](Start-MonitoringPortForward -Service 'grafana' -LocalPort 3000 -RemotePort 3000 -LogSubdir 'myapp-grafana-portforward')
+    $prometheusPortForwardActive = [bool](Start-MonitoringPortForward -Service 'prometheus' -LocalPort 9090 -RemotePort 9090 -LogSubdir 'myapp-prometheus-portforward')
 }
 
 Show-AccessInfo `
     -PortForwardActive $portForwardActive `
-    -AspireDashboardPortForwardActive $aspireDashboardPortForwardActive
+    -AspireDashboardPortForwardActive $aspireDashboardPortForwardActive `
+    -GrafanaPortForwardActive $grafanaPortForwardActive `
+    -PrometheusPortForwardActive $prometheusPortForwardActive
 Write-Ok 'Stage-test deploy finished'

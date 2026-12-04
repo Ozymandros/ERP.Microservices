@@ -19,7 +19,6 @@ namespace MyApp.Purchasing.Application.Services;
 public class PurchaseOrderService : AppServiceBase, IPurchaseOrderService
 {
     private readonly IPurchaseOrderRepository _purchaseOrderRepository;
-    private readonly IPurchaseOrderLineRepository _lineRepository;
     private readonly ISupplierRepository _supplierRepository;
     private readonly IMapper _mapper;
     private readonly ILogger<PurchaseOrderService> _logger;
@@ -30,7 +29,6 @@ public class PurchaseOrderService : AppServiceBase, IPurchaseOrderService
     /// Initializes a new instance of the PurchaseOrderService class.
     /// </summary>
     /// <param name="purchaseOrderRepository">The purchase Order Repository.</param>
-    /// <param name="lineRepository">The line Repository.</param>
     /// <param name="supplierRepository">The supplier Repository.</param>
     /// <param name="mapper">The mapper.</param>
     /// <param name="logger">The logger.</param>
@@ -40,7 +38,6 @@ public class PurchaseOrderService : AppServiceBase, IPurchaseOrderService
     /// <param name="matchPurchaseOrder">The match Purchase Order use case.</param>
     public PurchaseOrderService(
         IPurchaseOrderRepository purchaseOrderRepository,
-        IPurchaseOrderLineRepository lineRepository,
         ISupplierRepository supplierRepository,
         IMapper mapper,
         ILogger<PurchaseOrderService> logger,
@@ -51,7 +48,6 @@ public class PurchaseOrderService : AppServiceBase, IPurchaseOrderService
         : base(unitOfWork, eventPublisher, logger, ServiceNames.Purchasing)
     {
         _purchaseOrderRepository = purchaseOrderRepository;
-        _lineRepository = lineRepository;
         _supplierRepository = supplierRepository;
         _mapper = mapper;
         _logger = logger;

@@ -9,154 +9,129 @@ namespace MyApp.Shared.Infrastructure.OpenApi;
 /// </summary>
 public sealed class DateTimeSchemaDocumentTransformer : IOpenApiDocumentTransformer
 {
-    /// <summary>
-    /// Transform asynchronously.
-    /// </summary>
-    /// <param name="document">The document.</param>
-    /// <param name="context">The context.</param>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <inheritdoc />
     public Task TransformAsync(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
     {
-        // Ensure Components exists
-        document.Components ??= new OpenApiComponents();
-        document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>();
-
-        // Fix all DateTime schemas in the document
-        if (document.Components.Schemas != null)
-        {
-            FixDateTimeSchemas(document.Components.Schemas);
-        }
-
-        // Fix schemas in paths
-        if (document.Paths != null)
-        {
-            foreach (var pathItem in document.Paths.Values)
-            {
-                if (pathItem.Operations != null)
-                {
-                    foreach (var operation in pathItem.Operations.Values)
-                    {
-                        // Fix request body schemas
-                        if (operation.RequestBody?.Content != null && document.Components.Schemas != null)
-                        {
-                            foreach (var content in operation.RequestBody.Content.Values)
-                            {
-                                if (content.Schema != null && content.Schema is OpenApiSchema schema)
-                                {
-                                    FixSchemaRecursive(schema, document.Components.Schemas);
-                                }
-                            }
-                        }
-
-                        // Fix response schemas
-                        if (operation.Responses != null && document.Components.Schemas != null)
-                        {
-                            foreach (var response in operation.Responses.Values)
-                            {
-                                if (response.Content != null)
-                                {
-                                    foreach (var content in response.Content.Values)
-                                    {
-                                        if (content.Schema != null && content.Schema is OpenApiSchema schema)
-                                        {
-                                            FixSchemaRecursive(schema, document.Components.Schemas);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Fix parameter schemas
-                        if (operation.Parameters != null && document.Components.Schemas != null)
-                        {
-                            foreach (var parameter in operation.Parameters)
-                            {
-                                if (parameter.Schema != null && parameter.Schema is OpenApiSchema schema)
-                                {
-                                    FixSchemaRecursive(schema, document.Components.Schemas);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        var schemas = OpenApiDateTimeSchemaFixer.EnsureComponentSchemas(document);
+        OpenApiDateTimeSchemaFixer.FixComponentSchemas(schemas);
+        OpenApiDateTimeSchemaFixer.FixPathSchemas(document, schemas);
         return Task.CompletedTask;
-    }
-
-    private void FixDateTimeSchemas(IDictionary<string, IOpenApiSchema> schemas)
-    {
-        foreach (var kvp in schemas.ToList())
-        {
-            if (kvp.Value is OpenApiSchema schema)
-            {
-                FixSchemaRecursive(schema, schemas);
-            }
-        }
-    }
-
-    private void FixSchemaRecursive(OpenApiSchema schema, IDictionary<string, IOpenApiSchema> allSchemas)
-    {
-        if (schema == null) return;
-
-        // Fix DateTime schema
-        if (schema.Type == JsonSchemaType.String && schema.Format == "date-time")
-        {
-            // Remove any default value that might be DateTime.MinValue
-            // This prevents JsonException when OpenAPI schema generation tries to serialize default(DateTime)
-            schema.Default = null;
-        }
-
-        // Recursively fix nested schemas
-        if (schema.Properties != null)
-        {
-            foreach (var property in schema.Properties.Values)
-            {
-                if (property is OpenApiSchema propertySchema)
-                {
-                    FixSchemaRecursive(propertySchema, allSchemas);
-                }
-            }
-        }
-
-        if (schema.Items is OpenApiSchema itemsSchema)
-        {
-            FixSchemaRecursive(itemsSchema, allSchemas);
-        }
-
-        if (schema.AllOf != null)
-        {
-            foreach (var allOfSchema in schema.AllOf)
-            {
-                if (allOfSchema is OpenApiSchema allOfSchemaTyped)
-                {
-                    FixSchemaRecursive(allOfSchemaTyped, allSchemas);
-                }
-            }
-        }
-
-        if (schema.AnyOf != null)
-        {
-            foreach (var anyOfSchema in schema.AnyOf)
-            {
-                if (anyOfSchema is OpenApiSchema anyOfSchemaTyped)
-                {
-                    FixSchemaRecursive(anyOfSchemaTyped, allSchemas);
-                }
-            }
-        }
-
-        if (schema.OneOf != null)
-        {
-            foreach (var oneOfSchema in schema.OneOf)
-            {
-                if (oneOfSchema is OpenApiSchema oneOfSchemaTyped)
-                {
-                    FixSchemaRecursive(oneOfSchemaTyped, allSchemas);
-                }
-            }
-        }
     }
 }
 
+/// <summary>Walks OpenAPI documents and clears <c>date-time</c> schema defaults that break serialization.</summary>
+internal static class OpenApiDateTimeSchemaFixer
+{
+    internal static IDictionary<string, IOpenApiSchema> EnsureComponentSchemas(OpenApiDocument document)
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.Schemas ??= new Dictionary<string, IOpenApiSchema>();
+        return document.Components.Schemas;
+    }
+
+    internal static void FixComponentSchemas(IDictionary<string, IOpenApiSchema> schemas)
+    {
+        foreach (var kvp in schemas.ToList())
+            if (kvp.Value is OpenApiSchema schema)
+                FixSchemaRecursive(schema, schemas);
+    }
+
+    internal static void FixPathSchemas(OpenApiDocument document, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (document.Paths is null)
+            return;
+
+        foreach (var pathItem in document.Paths.Values)
+            FixPathItem(pathItem, schemas);
+    }
+
+    private static void FixPathItem(IOpenApiPathItem pathItem, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (pathItem.Operations is null)
+            return;
+
+        foreach (var operation in pathItem.Operations.Values)
+            FixOperation(operation, schemas);
+    }
+
+    private static void FixOperation(OpenApiOperation operation, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        FixRequestBody(operation.RequestBody, schemas);
+        FixResponses(operation.Responses, schemas);
+        FixParameters(operation.Parameters, schemas);
+    }
+
+    private static void FixRequestBody(IOpenApiRequestBody? requestBody, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (requestBody?.Content is null)
+            return;
+
+        foreach (var content in requestBody.Content.Values)
+            TryFixSchema(content.Schema, schemas);
+    }
+
+    private static void FixResponses(OpenApiResponses? responses, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (responses is null)
+            return;
+
+        foreach (var response in responses.Values)
+            FixResponseContent(response, schemas);
+    }
+
+    private static void FixResponseContent(IOpenApiResponse response, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (response.Content is null)
+            return;
+
+        foreach (var content in response.Content.Values)
+            TryFixSchema(content.Schema, schemas);
+    }
+
+    private static void FixParameters(IList<IOpenApiParameter>? parameters, IDictionary<string, IOpenApiSchema> schemas)
+    {
+        if (parameters is null)
+            return;
+
+        foreach (var parameter in parameters)
+            TryFixSchema(parameter.Schema, schemas);
+    }
+
+    private static void TryFixSchema(IOpenApiSchema? schema, IDictionary<string, IOpenApiSchema> allSchemas)
+    {
+        if (schema is OpenApiSchema openApiSchema)
+            FixSchemaRecursive(openApiSchema, allSchemas);
+    }
+
+    private static void FixSchemaRecursive(OpenApiSchema schema, IDictionary<string, IOpenApiSchema> allSchemas)
+    {
+        ClearDateTimeDefaultIfNeeded(schema);
+        FixNestedSchemas(schema, allSchemas);
+    }
+
+    private static void ClearDateTimeDefaultIfNeeded(OpenApiSchema schema)
+    {
+        if (schema.Type == JsonSchemaType.String && schema.Format == "date-time")
+            schema.Default = null;
+    }
+
+    private static void FixNestedSchemas(OpenApiSchema schema, IDictionary<string, IOpenApiSchema> allSchemas)
+    {
+        FixSchemaCollection(schema.Properties?.Values, allSchemas);
+        TryFixSchema(schema.Items, allSchemas);
+        FixSchemaCollection(schema.AllOf, allSchemas);
+        FixSchemaCollection(schema.AnyOf, allSchemas);
+        FixSchemaCollection(schema.OneOf, allSchemas);
+    }
+
+    private static void FixSchemaCollection(
+        IEnumerable<IOpenApiSchema>? schemas,
+        IDictionary<string, IOpenApiSchema> allSchemas)
+    {
+        if (schemas is null)
+            return;
+
+        foreach (var child in schemas)
+            TryFixSchema(child, allSchemas);
+    }
+}
